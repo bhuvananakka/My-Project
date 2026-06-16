@@ -1,0 +1,4307 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Silent Voice — ASL Translator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link
+    href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&family=Outfit:wght@300;400;500&display=swap"
+    rel="stylesheet">
+
+  <style>
+    :root {
+      --bg: #0d0d0d;
+      --surface: #141414;
+      --surface2: #1c1c1c;
+      --border: #2a2a2a;
+      --border2: #333;
+      --text: #f0ede8;
+      --text2: #888;
+      --text3: #555;
+      --accent: #c8f0a0;
+      --accent2: #a8e070;
+      --accent-dim: rgba(200, 240, 160, 0.08);
+      --accent-glow: rgba(200, 240, 160, 0.15);
+      --red: #ff6b6b;
+      --amber: #ffc86b;
+      --r: 12px;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      font-size: 16px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Outfit', sans-serif;
+      font-weight: 300;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ─── NOISE TEXTURE ─── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.4;
+    }
+
+    /* ─── LAYOUT ─── */
+    .shell {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      min-height: 100vh;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ─── SIDEBAR ─── */
+    .sidebar {
+      border-right: 1px solid var(--border);
+      padding: 2rem 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 2.5rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+
+    .logo {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .logo-word {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.6rem;
+      letter-spacing: -0.02em;
+      line-height: 1;
+      color: var(--text);
+    }
+
+    .logo-tag {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.62rem;
+      color: var(--accent);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .nav {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 400;
+      color: var(--text2);
+      transition: all 0.18s ease;
+      border: 1px solid transparent;
+      user-select: none;
+    }
+
+    .nav-item:hover {
+      color: var(--text);
+      background: var(--surface2);
+    }
+
+    .nav-item.active {
+      color: var(--accent);
+      background: var(--accent-dim);
+      border-color: rgba(200, 240, 160, 0.12);
+    }
+
+    .nav-icon {
+      width: 18px;
+      height: 18px;
+      opacity: 0.7;
+      flex-shrink: 0;
+    }
+
+    .nav-item.active .nav-icon {
+      opacity: 1;
+    }
+
+    .sidebar-footer {
+      margin-top: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .accuracy-badge {
+      padding: 10px 12px;
+      background: var(--accent-dim);
+      border: 1px solid rgba(200, 240, 160, 0.15);
+      border-radius: 8px;
+      font-size: 0.72rem;
+      font-family: 'DM Mono', monospace;
+      color: var(--accent);
+    }
+
+    .accuracy-badge span {
+      display: block;
+      color: var(--text2);
+      font-family: 'Outfit', sans-serif;
+      font-size: 0.68rem;
+      margin-top: 2px;
+    }
+
+    /* ─── MAIN CONTENT ─── */
+    .main {
+      overflow-y: auto;
+    }
+
+    .panel {
+      display: none;
+      padding: 2.5rem 3rem;
+      min-height: 100vh;
+      animation: fadeIn 0.25s ease;
+    }
+
+    .panel.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .panel-header {
+      margin-bottom: 2.5rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .panel-title {
+      font-family: 'DM Serif Display', serif;
+      font-size: 2rem;
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      line-height: 1.1;
+    }
+
+    .panel-subtitle {
+      font-size: 0.82rem;
+      color: var(--text3);
+      margin-top: 6px;
+      font-family: 'DM Mono', monospace;
+      letter-spacing: 0.04em;
+    }
+
+    /* ─── CARDS ─── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 1.5rem;
+    }
+
+    .card+.card {
+      margin-top: 1rem;
+    }
+
+    /* ─── INPUT ─── */
+    .input-row {
+      display: flex;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+
+    .text-input {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 16px;
+      color: var(--text);
+      font-family: 'Outfit', sans-serif;
+      font-size: 0.9rem;
+      font-weight: 300;
+      outline: none;
+      transition: border-color 0.18s;
+      resize: none;
+    }
+
+    .text-input:focus {
+      border-color: rgba(200, 240, 160, 0.35);
+    }
+
+    .text-input::placeholder {
+      color: var(--text3);
+    }
+
+    .btn {
+      padding: 10px 20px;
+      border-radius: 8px;
+      border: 1px solid var(--border2);
+      background: var(--surface2);
+      color: var(--text2);
+      font-family: 'Outfit', sans-serif;
+      font-size: 0.82rem;
+      font-weight: 400;
+      cursor: pointer;
+      transition: all 0.18s;
+      white-space: nowrap;
+      letter-spacing: 0.02em;
+    }
+
+    .btn:hover {
+      border-color: var(--border2);
+      color: var(--text);
+      background: #222;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #0d0d0d;
+      border-color: var(--accent);
+      font-weight: 500;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent2);
+      border-color: var(--accent2);
+      color: #0d0d0d;
+    }
+
+    .btn-sm {
+      padding: 6px 14px;
+      font-size: 0.75rem;
+    }
+
+    /* ─── SIGN DISPLAY ─── */
+    .sign-display {
+      min-height: 240px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 1rem;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .sign-display::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at 50% 0%, var(--accent-glow), transparent 70%);
+      pointer-events: none;
+    }
+
+    .sign-letter {
+      font-family: 'DM Serif Display', serif;
+      font-size: 5rem;
+      color: var(--text);
+      line-height: 1;
+      animation: popIn 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes popIn {
+      from {
+        transform: scale(0.7);
+        opacity: 0;
+      }
+
+      to {
+        transform: scale(1);
+        opacity: 1;
+      }
+    }
+
+    .sign-word {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.8rem;
+      color: var(--accent);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .sign-queue {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 1rem;
+    }
+
+    .sign-chip {
+      background: var(--surface2);
+      border: 1px solid var(--border2);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.75rem;
+      color: var(--text2);
+      transition: all 0.15s;
+    }
+
+    .sign-chip.active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-dim);
+    }
+
+    /* ─── CAMERA PANEL ─── */
+    .camera-grid {
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      gap: 1rem;
+      align-items: start;
+    }
+
+    .camera-grid-centered {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .camera-grid-centered .video-wrapper {
+      width: 520px;
+      max-width: 100%;
+    }
+
+    .camera-grid-centered .detection-card {
+      width: 520px;
+      max-width: 100%;
+    }
+
+    .video-wrapper {
+      position: relative;
+      border-radius: var(--r);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #000;
+      aspect-ratio: 4/3;
+    }
+
+    #video,
+    #video2 {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transform: scaleX(-1);
+    }
+
+    #canvas,
+    #canvas2 {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      transform: scaleX(-1);
+    }
+
+    .video-overlay {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 12px 16px;
+      background: linear-gradient(transparent, rgba(0, 0, 0, 0.8));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--red);
+      animation: pulse 1.2s ease infinite;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+        transform: scale(1)
+      }
+
+      50% {
+        opacity: 0.5;
+        transform: scale(0.8)
+      }
+    }
+
+    .live-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.68rem;
+      color: var(--text2);
+      letter-spacing: 0.1em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* ─── DETECTION PANEL ─── */
+    .detection-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      overflow: hidden;
+    }
+
+    .detection-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      font-family: 'DM Mono', monospace;
+      font-size: 0.7rem;
+      color: var(--text3);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .detected-letter {
+      padding: 1.5rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .det-char {
+      font-family: 'DM Serif Display', serif;
+      font-size: 4rem;
+      line-height: 1;
+      color: var(--text);
+      min-width: 60px;
+      text-align: center;
+      transition: all 0.15s;
+    }
+
+    .det-info {
+      flex: 1;
+    }
+
+    .det-conf {
+      font-size: 0.75rem;
+      color: var(--text3);
+      font-family: 'DM Mono', monospace;
+      margin-bottom: 6px;
+    }
+
+    .conf-bar-wrap {
+      height: 3px;
+      background: var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+
+    .conf-bar {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 2px;
+      transition: width 0.2s ease;
+      width: 0%;
+    }
+
+    .transcript-area {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      min-height: 80px;
+    }
+
+    .transcript-text {
+      font-family: 'Outfit', sans-serif;
+      font-size: 1rem;
+      color: var(--text);
+      line-height: 1.6;
+      word-break: break-word;
+    }
+
+    .transcript-placeholder {
+      color: var(--text3);
+      font-size: 0.82rem;
+      font-style: italic;
+    }
+
+    .transcript-actions {
+      display: flex;
+      gap: 6px;
+      padding: 10px 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* ─── CONFIDENCE CANDIDATES ─── */
+    .candidates {
+      padding: 0 16px 12px;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .cand-chip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      font-size: 0.72rem;
+      font-family: 'DM Mono', monospace;
+      color: var(--text2);
+    }
+
+    .cand-chip.top {
+      border-color: rgba(200, 240, 160, 0.25);
+      color: var(--accent);
+    }
+
+    .cand-score {
+      font-size: 0.65rem;
+      color: var(--text3);
+    }
+
+    /* ─── LEARNING ─── */
+    .learn-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+
+    .letter-card {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 0.75rem 0.75rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.18s;
+      position: relative;
+    }
+
+    .letter-card:hover {
+      border-color: var(--border2);
+      transform: translateY(-2px);
+    }
+
+    .letter-card.learned {
+      border-color: rgba(200, 240, 160, 0.25);
+      background: var(--accent-dim);
+    }
+
+    .letter-glyph {
+      font-family: 'DM Serif Display', serif;
+      font-size: 2.5rem;
+      line-height: 1;
+      margin-bottom: 6px;
+    }
+
+    .letter-label {
+      font-size: 0.72rem;
+      color: var(--text2);
+      font-family: 'DM Mono', monospace;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .letter-hand {
+      font-size: 0.75rem;
+      color: var(--text3);
+      margin-top: 4px;
+      line-height: 1.3;
+    }
+
+    .learned-tick {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 14px;
+      height: 14px;
+      background: var(--accent);
+      border-radius: 50%;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .letter-card.learned .learned-tick {
+      display: flex;
+    }
+
+    /* ─── PRACTICE ─── */
+    .practice-layout {
+      display: grid;
+      grid-template-columns: 1fr 280px;
+      gap: 1rem;
+      align-items: start;
+    }
+
+    .score-ring-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .score-ring {
+      width: 100px;
+      height: 100px;
+    }
+
+    .score-num {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.6rem;
+      text-align: center;
+      color: var(--text);
+    }
+
+    .score-label {
+      font-size: 0.7rem;
+      color: var(--text3);
+      font-family: 'DM Mono', monospace;
+      text-align: center;
+      letter-spacing: 0.08em;
+    }
+
+    .feedback-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      overflow: hidden;
+    }
+
+    .feedback-target {
+      padding: 1.25rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .target-char {
+      font-family: 'DM Serif Display', serif;
+      font-size: 3.5rem;
+      line-height: 1;
+      color: var(--accent);
+    }
+
+    .target-desc {
+      font-size: 0.8rem;
+      color: var(--text2);
+      line-height: 1.5;
+    }
+
+    .feedback-msg {
+      padding: 12px 16px;
+      font-size: 0.82rem;
+      color: var(--text2);
+      line-height: 1.6;
+      min-height: 60px;
+    }
+
+    .feedback-msg.good {
+      color: var(--accent);
+    }
+
+    .feedback-msg.warn {
+      color: var(--amber);
+    }
+
+    .feedback-msg.bad {
+      color: var(--red);
+    }
+
+    .practice-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.5rem;
+      margin-top: 0.75rem;
+    }
+
+    .stat-box {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      text-align: center;
+    }
+
+    .stat-val {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.8rem;
+      line-height: 1;
+      color: var(--text);
+    }
+
+    .stat-lbl {
+      font-size: 0.68rem;
+      color: var(--text3);
+      font-family: 'DM Mono', monospace;
+      margin-top: 2px;
+      letter-spacing: 0.06em;
+    }
+
+    /* ─── VIDEO CALL ─── */
+    .call-layout {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+
+    .call-video-wrap {
+      position: relative;
+      border-radius: var(--r);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #000;
+      aspect-ratio: 4/3;
+    }
+
+    .call-label {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      font-family: 'DM Mono', monospace;
+      font-size: 0.65rem;
+      color: var(--text2);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: rgba(0, 0, 0, 0.5);
+      padding: 3px 8px;
+      border-radius: 4px;
+    }
+
+    .call-caption {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: linear-gradient(transparent, rgba(0, 0, 0, 0.85));
+      padding: 16px 12px 10px;
+      font-size: 0.9rem;
+      color: var(--text);
+      min-height: 50px;
+    }
+
+    .call-controls {
+      display: flex;
+      gap: 8px;
+      margin-top: 1rem;
+      align-items: center;
+    }
+
+    .call-input {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      color: var(--text);
+      font-family: 'Outfit', sans-serif;
+      font-size: 0.85rem;
+      outline: none;
+    }
+
+    .call-input:focus {
+      border-color: rgba(200, 240, 160, 0.35);
+    }
+
+    .call-input::placeholder {
+      color: var(--text3);
+    }
+
+    /* ─── API KEY MODAL ─── */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.8);
+      backdrop-filter: blur(4px);
+      z-index: 9500;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-overlay.visible {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border2);
+      border-radius: 16px;
+      padding: 2rem;
+      width: 440px;
+      max-width: 90vw;
+    }
+
+    .modal-title {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.4rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .modal-sub {
+      font-size: 0.8rem;
+      color: var(--text3);
+      margin-bottom: 1.5rem;
+      line-height: 1.5;
+    }
+
+    /* ─── STATUS ─── */
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.72rem;
+      font-family: 'DM Mono', monospace;
+      color: var(--text3);
+      margin-bottom: 1rem;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--text3);
+    }
+
+    .status-dot.ready {
+      background: var(--accent);
+    }
+
+    .status-dot.loading {
+      background: var(--amber);
+      animation: pulse 0.8s infinite;
+    }
+
+    /* ─── TOOLTIP ─── */
+    .tooltip {
+      position: fixed;
+      background: var(--surface2);
+      border: 1px solid var(--border2);
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 0.8rem;
+      color: var(--text);
+      max-width: 260px;
+      z-index: 50;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.15s;
+      line-height: 1.5;
+    }
+
+    /* ─── SCROLLBAR ─── */
+    ::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--border2);
+      border-radius: 2px;
+    }
+
+    /* ─── TABS ─── */
+    .tabs {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 1.5rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0;
+    }
+
+    .tab {
+      padding: 8px 16px;
+      font-size: 0.8rem;
+      font-family: 'DM Mono', monospace;
+      color: var(--text3);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+      transition: all 0.15s;
+      letter-spacing: 0.04em;
+    }
+
+    .tab:hover {
+      color: var(--text2);
+    }
+
+    .tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    .tab-panel {
+      display: none;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    /* ─── PHRASE CHIPS ─── */
+    .phrase-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 1rem;
+    }
+
+    .phrase-chip {
+      padding: 5px 12px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      font-size: 0.75rem;
+      color: var(--text2);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .phrase-chip:hover {
+      border-color: var(--border2);
+      color: var(--text);
+    }
+
+    /* ─── VOICE BTN ─── */
+    .voice-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid var(--border2);
+      background: var(--surface2);
+      color: var(--text2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.18s;
+      flex-shrink: 0;
+    }
+
+    .voice-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .voice-btn.listening {
+      border-color: var(--red);
+      color: var(--red);
+      animation: pulse 0.8s infinite;
+    }
+
+    /* ─── PROGRESS ─── */
+    .progress-bar-wrap {
+      height: 2px;
+      background: var(--border);
+      border-radius: 2px;
+      margin-top: 8px;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 2px;
+      transition: width 0.4s ease;
+    }
+
+    /* ─── LANDMARK VIZ ─── */
+    .landmark-debug {
+      padding: 8px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .lm-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      opacity: 0.4;
+    }
+
+    /* ─── SIGN IMAGES ─── */
+    .sign-img-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .sign-img {
+      border-radius: 8px;
+      display: block;
+      border: 1px solid var(--border);
+    }
+
+    .sign-img-large {
+      width: 160px;
+      height: 160px;
+      border-radius: 10px;
+      border: 1px solid rgba(200, 240, 160, 0.2);
+    }
+
+    .letter-card .sign-preview {
+      width: 80px;
+      height: 80px;
+      margin: 0 auto 6px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    .letter-card .sign-preview img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* Reference strip in detect panel */
+    .sign-ref-strip {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 8px 0;
+      scrollbar-width: thin;
+    }
+
+    .sign-ref-item {
+      flex-shrink: 0;
+      text-align: center;
+      cursor: pointer;
+    }
+
+    .sign-ref-item img {
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+
+    .sign-ref-item.active img {
+      border-color: var(--accent);
+    }
+
+    .sign-ref-item span {
+      display: block;
+      font-size: 0.65rem;
+      font-family: 'DM Mono', monospace;
+      color: var(--text3);
+      margin-top: 2px;
+    }
+
+    /* Practice sign image comparison */
+    .practice-compare {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 8px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .practice-compare-item {
+      text-align: center;
+    }
+
+    .practice-compare-item .label {
+      font-size: 0.65rem;
+      font-family: 'DM Mono', monospace;
+      color: var(--text3);
+      margin-bottom: 4px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+
+    /* ─── LETTER PREVIEW MODAL ─── */
+    .letter-modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.85);
+      backdrop-filter: blur(6px);
+      z-index: 200;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .letter-modal-overlay.open {
+      display: flex;
+    }
+
+    .letter-modal {
+      background: var(--surface);
+      border: 1px solid var(--border2);
+      border-radius: 20px;
+      padding: 2rem;
+      width: 380px;
+      max-width: 92vw;
+      position: relative;
+      animation: popIn 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .letter-modal-close {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1px solid var(--border2);
+      background: var(--surface2);
+      color: var(--text2);
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .letter-modal-close:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .letter-modal-img {
+      width: 220px;
+      height: 240px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .letter-modal-img svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .letter-modal-char {
+      font-family: 'DM Serif Display', serif;
+      font-size: 3.5rem;
+      color: var(--text);
+      line-height: 1;
+    }
+
+    .letter-modal-desc {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.72rem;
+      color: var(--accent);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      text-align: center;
+    }
+
+    .letter-modal-hint {
+      font-size: 0.82rem;
+      color: var(--text2);
+      line-height: 1.6;
+      text-align: center;
+      max-width: 280px;
+    }
+
+    .letter-modal-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 0.25rem;
+    }
+
+    /* ─── SIGN DISPLAY: clean, no overlaps ─── */
+    .sign-display-inner {
+      display: flex;
+      align-items: center;
+      gap: 2rem;
+      padding: 1.5rem 2rem;
+      width: 100%;
+      animation: popIn 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .sign-display-img {
+      flex-shrink: 0;
+      width: 150px;
+      height: 170px;
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sign-display-img svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .sign-display-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    /* ─── ALPHABET PREVIEW CHIPS in translate panel ─── */
+    .alpha-preview-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 1rem;
+      margin-top: 0.5rem;
+    }
+
+    .alpha-chip {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'DM Serif Display', serif;
+      font-size: 1rem;
+      color: var(--text2);
+      cursor: pointer;
+      transition: all 0.15s;
+      user-select: none;
+    }
+
+    .alpha-chip:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-dim);
+      transform: translateY(-1px);
+    }
+
+    /* Fix camera grid layout */
+    .camera-grid {
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      gap: 1rem;
+      align-items: start;
+    }
+
+    .camera-grid-centered .video-wrapper {
+      aspect-ratio: 4/3;
+    }
+
+    /* Fix video + canvas overlap */
+    .video-wrapper {
+      position: relative;
+      border-radius: var(--r);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #000;
+      aspect-ratio: 4/3;
+    }
+
+    #video,
+    #video2 {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transform: scaleX(-1);
+    }
+
+    #canvas,
+    #canvas2 {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      transform: scaleX(-1);
+    }
+
+    /* Fix detection-card unclosed tag */
+    .detection-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Fix learn panel: letter card with clean image display */
+    .letter-card {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 0.75rem;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.18s;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .letter-card:hover {
+      border-color: var(--border2);
+      transform: translateY(-2px);
+    }
+
+    .letter-card.learned {
+      border-color: rgba(200, 240, 160, 0.25);
+      background: var(--accent-dim);
+    }
+
+    .letter-card-img {
+      width: 100%;
+      height: 90px;
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 6px;
+      border: 1px solid var(--border);
+    }
+
+    .letter-card-img svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* ─── LANDING PAGE ─── */
+    .landing-container {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      z-index: 9999;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 0 2rem 4rem;
+      scrollbar-width: thin;
+      transition: opacity 0.5s ease, transform 0.5s ease;
+    }
+    
+    .landing-container.hidden {
+      opacity: 0;
+      transform: scale(0.98);
+      pointer-events: none;
+    }
+
+    .landing-header {
+      width: 100%;
+      max-width: 1200px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 2rem 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .landing-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo-emoji {
+      font-size: 2rem;
+    }
+
+    .logo-text {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.8rem;
+      color: var(--text);
+      letter-spacing: -0.02em;
+    }
+
+    .btn-dive-in {
+      background: transparent;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      padding: 0.6rem 1.4rem;
+      font-weight: 500;
+      font-family: 'Outfit', sans-serif;
+      transition: all 0.2s ease;
+      cursor: pointer;
+      border-radius: 20px;
+    }
+
+    .btn-dive-in:hover {
+      background: var(--accent);
+      color: var(--bg);
+      box-shadow: 0 0 15px var(--accent-glow);
+    }
+
+    .landing-hero {
+      max-width: 800px;
+      text-align: center;
+      margin: 6rem 0 4rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.5rem;
+    }
+
+    .hero-title {
+      font-family: 'DM Serif Display', serif;
+      font-size: 4.5rem;
+      line-height: 1.1;
+      color: var(--text);
+      background: linear-gradient(135deg, var(--text) 30%, var(--accent) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 0.5rem;
+    }
+
+    .hero-subtitle {
+      font-size: 1.25rem;
+      color: var(--text2);
+      line-height: 1.6;
+      max-width: 650px;
+    }
+
+    .auth-buttons-wrapper {
+      display: flex;
+      gap: 1rem;
+      margin-top: 1.5rem;
+    }
+
+    .btn-auth {
+      padding: 0.8rem 2rem;
+      font-size: 1rem;
+      font-weight: 500;
+      border-radius: 30px;
+      transition: all 0.25s ease;
+      cursor: pointer;
+    }
+
+    .btn-auth.btn-primary {
+      background: var(--accent);
+      color: var(--bg);
+      border: none;
+    }
+
+    .btn-auth.btn-primary:hover {
+      background: var(--accent2);
+      box-shadow: 0 0 20px var(--accent-glow);
+    }
+
+    .btn-auth.btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .btn-auth.btn-secondary:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .landing-features {
+      width: 100%;
+      max-width: 1100px;
+      margin-top: 2rem;
+    }
+
+    .section-title {
+      font-family: 'DM Serif Display', serif;
+      font-size: 2.2rem;
+      color: var(--text);
+      margin-bottom: 2rem;
+      text-align: center;
+      position: relative;
+    }
+
+    .section-title::after {
+      content: '';
+      display: block;
+      width: 50px;
+      height: 2px;
+      background: var(--accent);
+      margin: 0.8rem auto 0;
+      border-radius: 2px;
+    }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1.5rem;
+      margin-top: 1rem;
+    }
+
+    .feature-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 2.5rem 2rem;
+      transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .feature-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 3px;
+      background: linear-gradient(90deg, var(--accent) 0%, transparent 100%);
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    .feature-card:hover {
+      transform: translateY(-5px);
+      border-color: var(--border2);
+      background: var(--surface2);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    .feature-card:hover::before {
+      opacity: 1;
+    }
+
+    .feature-icon {
+      font-size: 2.5rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .feature-card-title {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.4rem;
+      color: var(--text);
+      margin-bottom: 0.75rem;
+    }
+
+    .feature-card-desc {
+      font-size: 0.9rem;
+      color: var(--text2);
+      line-height: 1.6;
+    }
+
+    /* Modal for Auth (Login / Signup) */
+    .auth-modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.85);
+      backdrop-filter: blur(8px);
+      z-index: 10000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    .auth-modal-overlay.visible {
+      display: flex;
+      opacity: 1;
+    }
+
+    .auth-modal {
+      background: var(--surface);
+      border: 1px solid var(--border2);
+      border-radius: 20px;
+      padding: 2.5rem;
+      width: 400px;
+      max-width: 90vw;
+      position: relative;
+      transform: scale(0.9);
+      transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .auth-modal-overlay.visible .auth-modal {
+      transform: scale(1);
+    }
+
+    .auth-modal-close {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 1px solid var(--border2);
+      background: var(--surface2);
+      color: var(--text2);
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .auth-modal-close:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .auth-modal-title {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.8rem;
+      color: var(--text);
+      text-align: center;
+    }
+
+    .auth-input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .auth-label {
+      font-size: 0.8rem;
+      color: var(--text2);
+      font-family: 'DM Mono', monospace;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .auth-input {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      color: var(--text);
+      font-family: 'Outfit', sans-serif;
+      font-size: 0.95rem;
+      transition: all 0.2s;
+    }
+
+    .auth-input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 10px var(--accent-glow);
+    }
+
+    .btn-auth-submit {
+      width: 100%;
+      padding: 0.8rem;
+      font-size: 1rem;
+      font-weight: 500;
+      border-radius: 8px;
+      background: var(--accent);
+      color: var(--bg);
+      border: none;
+      cursor: pointer;
+      margin-top: 0.5rem;
+      transition: all 0.2s;
+    }
+
+    .btn-auth-submit:hover {
+      background: var(--accent2);
+      box-shadow: 0 0 15px var(--accent-glow);
+    }
+
+    .auth-switch-text {
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--text2);
+      margin-top: 0.5rem;
+    }
+
+    .auth-switch-link {
+      color: var(--accent);
+      cursor: pointer;
+      text-decoration: underline;
+      font-weight: 500;
+    }
+
+    .auth-switch-link:hover {
+      color: var(--accent2);
+    }
+
+    .shell.hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+
+<body>
+
+
+  <!-- Letter Preview Modal -->
+  <div class="letter-modal-overlay" id="letterModal" onclick="closeLetterModal(event)">
+    <div class="letter-modal">
+      <button class="letter-modal-close" onclick="closeLetterModalDirect()">✕</button>
+      <div class="letter-modal-char" id="modalChar">A</div>
+      <div class="letter-modal-img" id="modalImg"></div>
+      <div class="letter-modal-desc" id="modalDesc"></div>
+      <div class="letter-modal-hint" id="modalHint"></div>
+      <div class="letter-modal-actions">
+        <button class="btn btn-sm" onclick="speakModalLetter()">🔊 Hear it</button>
+        <button class="btn btn-sm btn-primary" onclick="closeLetterModalDirect()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- API Key Modal -->
+  <div class="modal-overlay" id="apiModal">
+    <div class="modal">
+      <div class="modal-title">Set up Silent Voice</div>
+      <div class="modal-sub">Enter your Claude API key to enable AI-powered feedback, learning hints, and accuracy
+        corrections. Your key is stored locally and never sent anywhere except the Claude API.</div>
+      <div id="keyStatus"
+        style="font-size:0.72rem;font-family:'DM Mono',monospace;color:var(--accent);margin-bottom:-8px;display:none">●
+        Key saved — update below if needed</div>
+      <input class="text-input" id="apiKeyInput" placeholder="sk-ant-api03-..." style="width:100%;margin-bottom:10px"
+        onkeydown="if(event.key==='Enter')saveKey()">
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-primary" onclick="saveKey()" style="flex:1">Get started</button>
+        <button class="btn" onclick="skipKey()">Skip for now</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tooltip -->
+  <div class="tooltip" id="tooltip"></div>
+
+  <!-- LANDING PAGE -->
+  <div class="landing-container" id="landingPage">
+    <!-- Header -->
+    <header class="landing-header">
+      <div class="landing-logo">
+        <span class="logo-emoji">🤟</span>
+        <span class="logo-text">Silent Voice</span>
+      </div>
+      <button class="btn-dive-in" onclick="diveIn()">Dive In</button>
+    </header>
+
+    <!-- Hero Section -->
+    <section class="landing-hero">
+      <h1 class="hero-title">Silent Voice</h1>
+      <p class="hero-subtitle">Real-time AI-powered sign language translation and interactive learning. Bridging the communication gap between the hearing and deaf communities.</p>
+      
+      <!-- Login / Signup Action Area -->
+      <div class="auth-buttons-wrapper">
+        <button class="btn-auth btn-primary" onclick="openAuthModal('signup')">Sign Up</button>
+        <button class="btn-auth btn-secondary" onclick="openAuthModal('login')">Log In</button>
+      </div>
+    </section>
+
+    <!-- Features Section -->
+    <section class="landing-features">
+      <h2 class="section-title">Features</h2>
+      <div class="features-grid">
+        <div class="feature-card">
+          <div class="feature-icon">⌨️</div>
+          <h3 class="feature-card-title">Text → Sign</h3>
+          <p class="feature-card-desc">Type any phrase to watch smooth, animated ASL fingerspelling overlays.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">📷</div>
+          <h3 class="feature-card-title">Sign → Text</h3>
+          <p class="feature-card-desc">Use your webcam to detect ASL letters and generate a live text transcript with confidence levels.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">📖</div>
+          <h3 class="feature-card-title">Learn ASL</h3>
+          <p class="feature-card-desc">Follow structured modules covering letters, numbers, common phrases, and greetings.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🎯</div>
+          <h3 class="feature-card-title">Interactive Practice</h3>
+          <p class="feature-card-desc">Test your signing skill, get match scores, and receive real-time AI hints and corrections.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">📞</div>
+          <h3 class="feature-card-title">Video Call Captioning</h3>
+          <p class="feature-card-desc">Join bidirectional video calls with live translated caption tracks on both sides.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Authentication Modal -->
+  <div class="auth-modal-overlay" id="authModal">
+    <div class="auth-modal">
+      <button class="auth-modal-close" onclick="closeAuthModal()">✕</button>
+      <div class="auth-modal-title" id="authTitle">Welcome Back</div>
+      
+      <form onsubmit="handleAuthSubmit(event)" style="display:flex; flex-direction:column; gap:1rem;">
+        <div class="auth-input-group" id="authNameGroup" style="display:none;">
+          <label class="auth-label" for="authName">Full Name</label>
+          <input class="auth-input" type="text" id="authName" placeholder="John Doe">
+        </div>
+        
+        <div class="auth-input-group">
+          <label class="auth-label" for="authEmail">Email Address</label>
+          <input class="auth-input" type="email" id="authEmail" required placeholder="name@example.com">
+        </div>
+
+        <div class="auth-input-group">
+          <label class="auth-label" for="authPassword">Password</label>
+          <input class="auth-input" type="password" id="authPassword" required placeholder="••••••••">
+        </div>
+
+        <button class="btn-auth-submit" type="submit" id="authSubmitBtn">Sign In</button>
+      </form>
+      
+      <div class="auth-switch-text" id="authSwitchText">
+        New to Silent Voice? <span class="auth-switch-link" onclick="openAuthModal('signup')">Create Account</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="shell hidden" id="mainShell">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <div class="logo">
+        <div class="logo-word">Silent Voice</div>
+        <div class="logo-tag">ASL Translator</div>
+      </div>
+
+      <nav class="nav">
+        <div class="nav-item active" data-panel="translate" onclick="switchPanel(this)">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path
+              d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129" />
+          </svg>
+          Text → Sign
+        </div>
+        <div class="nav-item" data-panel="detect" onclick="switchPanel(this)">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path
+              d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+            <path d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
+          </svg>
+          Sign → Text
+        </div>
+        <div class="nav-item" data-panel="learn" onclick="switchPanel(this)">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path
+              d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
+          </svg>
+          Learn ASL
+        </div>
+        <div class="nav-item" data-panel="practice" onclick="switchPanel(this)">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path
+              d="M16.5 18.75h-9m9 0a3 3 0 013 3h-15a3 3 0 013-3m9 0v-3.375c0-.621-.503-1.125-1.125-1.125h-.871M7.5 18.75v-3.375c0-.621.504-1.125 1.125-1.125h.872m5.007 0H9.497m5.007 0a7.454 7.454 0 01-.982-3.172M9.497 14.25a7.454 7.454 0 00.981-3.172M5.25 4.236c-.982.143-1.954.317-2.916.52A6.003 6.003 0 007.73 9.728M5.25 4.236V4.5c0 2.108.966 3.99 2.48 5.228M5.25 4.236V2.721C7.456 2.41 9.71 2.25 12 2.25c2.291 0 4.545.16 6.75.47v1.516M7.73 9.728a6.726 6.726 0 002.748 1.35m8.272-6.842V4.5c0 2.108-.966 3.99-2.48 5.228m2.48-5.492a46.32 46.32 0 012.916.52 6.003 6.003 0 01-5.395 4.972m0 0a6.726 6.726 0 01-2.749 1.35m0 0a6.772 6.772 0 01-3.044 0" />
+          </svg>
+          Practice
+        </div>
+        <div class="nav-item" data-panel="call" onclick="switchPanel(this)">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path
+              d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z" />
+          </svg>
+          Video Call
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="accuracy-badge">
+          <div id="mpStatus">● MediaPipe</div>
+          <span id="mpStatusText">loading model…</span>
+        </div>
+        <button class="btn btn-sm" onclick="showApiModal()">⌘ API Key</button>
+      </div>
+    </aside>
+
+    <!-- MAIN -->
+    <main class="main">
+
+      <!-- ═══════════════ TEXT → SIGN ═══════════════ -->
+      <section class="panel active" id="panel-translate">
+        <div class="panel-header">
+          <div class="panel-title">Text to Sign</div>
+          <div class="panel-subtitle">// type or speak → watch ASL fingerspelling animate</div>
+        </div>
+
+        <div class="phrase-row">
+          <div class="phrase-chip" onclick="setPhrase(this)">Hello</div>
+          <div class="phrase-chip" onclick="setPhrase(this)">Thank you</div>
+          <div class="phrase-chip" onclick="setPhrase(this)">Good morning</div>
+          <div class="phrase-chip" onclick="setPhrase(this)">I love you</div>
+          <div class="phrase-chip" onclick="setPhrase(this)">Please</div>
+          <div class="phrase-chip" onclick="setPhrase(this)">Sorry</div>
+          <div class="phrase-chip" onclick="setPhrase(this)">Help me</div>
+          <div class="phrase-chip" onclick="setPhrase(this)">Yes</div>
+          <div class="phrase-chip" onclick="setPhrase(this)">No</div>
+        </div>
+
+        <div
+          style="font-size:0.68rem;font-family:'DM Mono',monospace;color:var(--text3);letter-spacing:0.08em;margin-top:0.25rem;margin-bottom:6px">
+          PREVIEW A LETTER — click any to see its sign
+        </div>
+        <div class="alpha-preview-row" id="alphaPreviewRow"></div>
+
+        <div class="input-row">
+          <textarea class="text-input" id="translateInput" rows="2" placeholder="Type any word or sentence…"></textarea>
+          <button class="voice-btn" id="voiceInputBtn" onclick="startVoiceInput()" title="Speak to translate">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path
+                d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
+            </svg>
+          </button>
+          <button class="btn btn-primary" onclick="startTranslation()">Translate</button>
+        </div>
+
+        <div class="sign-display" id="signDisplay">
+          <div style="color:var(--text3);font-size:0.82rem;font-family:'DM Mono',monospace;letter-spacing:0.06em">
+            enter text above to begin
+          </div>
+        </div>
+
+        <div class="sign-queue" id="signQueue" style="margin-top:1rem"></div>
+
+        <div style="display:flex;gap:8px;margin-top:0.75rem;align-items:center">
+          <button class="btn btn-sm" id="playPauseBtn" onclick="togglePlayback()" style="display:none">⏸ Pause</button>
+          <button class="btn btn-sm" onclick="stopTranslation()" style="display:none" id="stopBtn">■ Stop</button>
+          <div class="status-row" id="ttsStatus" style="display:none">
+            <div class="status-dot ready"></div>
+            <span id="ttsStatusText">reading aloud…</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══════════════ SIGN → TEXT ═══════════════ -->
+      <section class="panel" id="panel-detect">
+        <div class="panel-header">
+          <div class="panel-title">Sign to Text</div>
+          <div class="panel-subtitle">// show ASL letters to camera → live transcript + voice</div>
+        </div>
+
+        <div class="camera-grid-centered">
+          <div class="status-row" id="detectStatus">
+            <div class="status-dot loading" id="detectDot"></div>
+            <span id="detectStatusText">starting camera…</span>
+          </div>
+          <div class="video-wrapper">
+            <video id="video" autoplay muted playsinline></video>
+            <canvas id="canvas"></canvas>
+            <div class="video-overlay">
+              <div class="live-label">
+                <div class="live-dot"></div>
+                LIVE DETECTION
+              </div>
+              <div style="font-family:'DM Mono',monospace;font-size:0.65rem;color:var(--text2)" id="fpsDisplay">-- fps
+              </div>
+            </div>
+          </div>
+
+          <div class="detection-card">
+            <div class="detection-header">detected sign</div>
+
+            <!-- Detected letter + image + confidence -->
+            <div style="display:flex;align-items:flex-start;gap:0.75rem;padding:1rem 1rem 0.5rem">
+              <div id="detHandImg"
+                style="width:72px;height:88px;flex-shrink:0;background:var(--bg);border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;border:1px solid var(--border)">
+              </div>
+              <div style="flex:1;min-width:0">
+                <div class="det-char" id="detChar" style="font-size:2.8rem;line-height:1;margin-bottom:4px">—</div>
+                <div class="det-conf" id="detConf"
+                  style="font-size:0.7rem;color:var(--text3);font-family:'DM Mono',monospace;margin-bottom:6px">
+                  confidence — %</div>
+                <div class="conf-bar-wrap">
+                  <div class="conf-bar" id="confBar"></div>
+                </div>
+                <div style="font-size:0.68rem;color:var(--text3);font-family:'DM Mono',monospace;margin-top:6px"
+                  id="detHint">hold sign steady</div>
+              </div>
+            </div>
+
+            <!-- Top 3 candidates -->
+            <div class="candidates" id="candidatesWrap" style="padding:0 12px 8px"></div>
+
+            <!-- Live transcript -->
+            <div class="transcript-area">
+              <div class="transcript-text" id="transcriptText">
+                <span class="transcript-placeholder">Your signs will appear here…</span>
+              </div>
+            </div>
+
+            <!-- Voice out + transcript controls -->
+            <div class="transcript-actions">
+              <button class="btn btn-sm btn-primary" onclick="speakTranscript()">🔊 Read aloud</button>
+              <button class="btn btn-sm" onclick="copyTranscript()">Copy</button>
+              <button class="btn btn-sm" onclick="clearTranscript()">Clear</button>
+            </div>
+
+            <!-- 21-landmark debug dots -->
+            <div class="landmark-debug" id="landmarkDebug"></div>
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">
+            <button class="btn btn-sm" onclick="clearTranscript()">Clear</button>
+            <button class="btn btn-sm" onclick="speakTranscript()">🔊 Speak all</button>
+            <button class="btn btn-sm btn-primary" onclick="addSpaceToTranscript()">Space</button>
+            <button class="btn btn-sm" onclick="backspaceTranscript()">⌫</button>
+          </div>
+          <div style="width:520px;max-width:100%">
+            <div
+              style="font-size:0.68rem;font-family:'DM Mono',monospace;color:var(--text3);margin-bottom:6px;letter-spacing:0.08em">
+              ASL REFERENCE — click any sign</div>
+            <div class="sign-ref-strip" id="signRefStrip"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══════════════ LEARN ═══════════════ -->
+      <section class="panel" id="panel-learn">
+        <div class="panel-header">
+          <div class="panel-title">Learn ASL</div>
+          <div class="panel-subtitle">// browse alphabet, numbers, and common phrases</div>
+        </div>
+
+        <div class="tabs">
+          <div class="tab active" onclick="switchTab(this,'tab-alpha')">Alphabet</div>
+          <div class="tab" onclick="switchTab(this,'tab-numbers')">Numbers</div>
+          <div class="tab" onclick="switchTab(this,'tab-greetings')">Greetings</div>
+          <div class="tab" onclick="switchTab(this,'tab-phrases')">Phrases</div>
+          <div class="tab" onclick="switchTab(this,'tab-emotions')">Emotions</div>
+          <div class="tab" onclick="switchTab(this,'tab-emergency')">Emergency</div>
+        </div>
+
+        <div class="tab-panel active" id="tab-alpha">
+          <div
+            style="font-size:0.72rem;color:var(--text3);margin-bottom:1rem;font-family:'DM Mono',monospace;letter-spacing:0.06em">
+            click any letter to preview its sign · hear it spoken
+          </div>
+          <div class="learn-grid" id="alphaGrid"></div>
+        </div>
+
+        <div class="tab-panel" id="tab-numbers">
+          <div
+            style="font-size:0.72rem;color:var(--text3);margin-bottom:1rem;font-family:'DM Mono',monospace;letter-spacing:0.06em">
+            ASL numbers 0–10 · click to hear
+          </div>
+          <div class="learn-grid" id="numbersGrid"></div>
+        </div>
+
+        <div class="tab-panel" id="tab-greetings">
+          <div
+            style="font-size:0.72rem;color:var(--text3);margin-bottom:1rem;font-family:'DM Mono',monospace;letter-spacing:0.06em">
+            everyday greetings · click 🔊 to hear
+          </div>
+          <div style="display:flex;flex-direction:column;gap:0.5rem" id="greetingsGrid"></div>
+        </div>
+
+        <div class="tab-panel" id="tab-phrases">
+          <div
+            style="font-size:0.72rem;color:var(--text3);margin-bottom:1rem;font-family:'DM Mono',monospace;letter-spacing:0.06em">
+            common phrases · click 🔊 to hear
+          </div>
+          <div style="display:flex;flex-direction:column;gap:0.5rem" id="phrasesGrid"></div>
+        </div>
+
+        <div class="tab-panel" id="tab-emotions">
+          <div
+            style="font-size:0.72rem;color:var(--text3);margin-bottom:1rem;font-family:'DM Mono',monospace;letter-spacing:0.06em">
+            emotional expressions · click 🔊 to hear
+          </div>
+          <div style="display:flex;flex-direction:column;gap:0.5rem" id="emotionsGrid"></div>
+        </div>
+
+        <div class="tab-panel" id="tab-emergency">
+          <div
+            style="font-size:0.72rem;color:var(--text3);margin-bottom:1rem;font-family:'DM Mono',monospace;letter-spacing:0.06em;color:var(--red)">
+            ⚠ emergency signs — learn these first
+          </div>
+          <div style="display:flex;flex-direction:column;gap:0.5rem" id="emergencyGrid"></div>
+        </div>
+      </section>
+
+      <!-- ═══════════════ PRACTICE ═══════════════ -->
+      <section class="panel" id="panel-practice">
+        <div class="panel-header">
+          <div class="panel-title">Practice</div>
+          <div class="panel-subtitle">// camera detects your sign · get accuracy score · AI correction</div>
+        </div>
+
+        <div class="practice-layout">
+          <div>
+            <div class="status-row">
+              <div class="status-dot loading" id="practiceDot"></div>
+              <span id="practiceStatusText">starting camera…</span>
+            </div>
+            <div class="video-wrapper">
+              <video id="video2" autoplay muted playsinline></video>
+              <canvas id="canvas2"></canvas>
+              <div class="video-overlay">
+                <div class="live-label">
+                  <div class="live-dot"></div>
+                  PRACTICE MODE
+                </div>
+              </div>
+            </div>
+
+            <div class="practice-stats">
+              <div class="stat-box">
+                <div class="stat-val" id="streakVal">0</div>
+                <div class="stat-lbl">streak</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-val" id="totalVal">0</div>
+                <div class="stat-lbl">attempted</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-val" id="correctVal">0</div>
+                <div class="stat-lbl">correct</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-val" id="accuracyVal">—</div>
+                <div class="stat-lbl">accuracy</div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="feedback-panel" style="margin-bottom:1rem">
+              <div class="feedback-target" style="flex-direction:column;align-items:flex-start;gap:0.75rem">
+                <div style="font-size:0.65rem;font-family:'DM Mono',monospace;color:var(--text3);letter-spacing:0.1em">
+                  SIGN THIS</div>
+                <div style="display:flex;align-items:center;gap:0.75rem;width:100%">
+                  <div id="targetHandImg"
+                    style="width:80px;height:96px;flex-shrink:0;background:var(--bg);border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;border:1px solid var(--border)">
+                    <div class="target-char" id="targetChar" style="font-size:3rem">?</div>
+                  </div>
+                  <div>
+                    <div class="target-char" id="targetCharLabel"
+                      style="font-size:2.5rem;color:var(--accent);line-height:1;margin-bottom:4px">?</div>
+                    <div class="target-desc" id="targetDesc">Press start to begin practice</div>
+                  </div>
+                </div>
+              </div>
+              <div style="padding:8px 16px;display:flex;gap:6px;border-bottom:1px solid var(--border)">
+                <div class="score-ring-wrap">
+                  <svg class="score-ring" viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r="42" fill="none" stroke="var(--border2)" stroke-width="6" />
+                    <circle id="scoreCircle" cx="50" cy="50" r="42" fill="none" stroke="var(--accent)" stroke-width="6"
+                      stroke-dasharray="263.8" stroke-dashoffset="263.8" stroke-linecap="round"
+                      transform="rotate(-90 50 50)" style="transition:stroke-dashoffset 0.4s ease" />
+                  </svg>
+                  <div class="score-num" id="scoreNum">—</div>
+                  <div class="score-label">match %</div>
+                </div>
+                <div style="flex:1;display:flex;flex-direction:column;gap:4px;justify-content:center">
+                  <div style="font-size:0.7rem;font-family:'DM Mono',monospace;color:var(--text3)">YOUR SIGN</div>
+                  <div class="det-char" id="practiceDetChar" style="font-size:2.5rem">—</div>
+                  <div class="conf-bar-wrap" style="margin-top:4px">
+                    <div class="conf-bar" id="practiceConfBar"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="feedback-msg" id="feedbackMsg">Position your hand in frame and start practice.</div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <button class="btn btn-primary" onclick="startPractice()">Start Practice</button>
+              <button class="btn" onclick="nextPracticeSign()">Skip sign →</button>
+              <button class="btn btn-sm" onclick="getClaudeHint()" id="hintBtn">✦ AI hint</button>
+            </div>
+
+            <div id="claudeHintBox" style="margin-top:0.75rem;display:none" class="card">
+              <div style="font-size:0.7rem;font-family:'DM Mono',monospace;color:var(--accent);margin-bottom:6px">✦ AI
+                FEEDBACK</div>
+              <div id="claudeHintText" style="font-size:0.82rem;line-height:1.6;color:var(--text2)"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══════════════ VIDEO CALL ═══════════════ -->
+      <section class="panel" id="panel-call">
+        <div class="panel-header">
+          <div class="panel-title">Video Call</div>
+          <div class="panel-subtitle">// signs detected on both sides · auto-captioned · bidirectional</div>
+        </div>
+
+        <div class="call-layout">
+          <div class="call-video-wrap">
+            <video id="localVideo" autoplay muted playsinline
+              style="width:100%;height:100%;object-fit:cover;display:block;transform:scaleX(-1)"></video>
+            <canvas id="localCanvas"
+              style="position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1)"></canvas>
+            <div class="call-label">YOU</div>
+            <div class="call-caption" id="localCaption">Signs you make appear here…</div>
+          </div>
+          <div class="call-video-wrap" style="background:var(--surface2)">
+            <div
+              style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px">
+              <div style="font-size:2rem">📹</div>
+              <div style="font-size:0.78rem;color:var(--text3);font-family:'DM Mono',monospace">awaiting peer…</div>
+            </div>
+            <div class="call-label">PEER</div>
+            <div class="call-caption" id="peerCaption" style="color:var(--accent)">Peer's signs will appear here…</div>
+          </div>
+        </div>
+
+        <div class="call-controls" style="margin-top:1rem">
+          <input class="call-input" id="peerIdInput" placeholder="Peer ID to connect…">
+          <button class="btn btn-primary" onclick="startCall()">Connect</button>
+          <button class="btn" onclick="endCall()">End</button>
+        </div>
+
+        <div style="margin-top:0.75rem;display:flex;gap:8px;align-items:center">
+          <input class="call-input" id="callTextInput" placeholder="Type to send as signs…" style="flex:1">
+          <button class="btn btn-primary" onclick="sendCallText()">Send as Sign</button>
+          <button class="voice-btn" onclick="toggleCallVoice()" title="Speak to translate">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path
+                d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
+            </svg>
+          </button>
+        </div>
+
+        <div style="margin-top:1rem" class="card">
+          <div style="font-size:0.7rem;font-family:'DM Mono',monospace;color:var(--text3);margin-bottom:8px">YOUR PEER
+            ID (share with partner)</div>
+          <div style="font-family:'DM Mono',monospace;font-size:1rem;color:var(--accent)" id="myPeerId">generating…
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ═══════════════ SCRIPTS ═══════════════ -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <script>
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  ASL SIGN SVG IMAGES (all 26 letters, hand-drawn accurate)
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    const ASL_SVGS = {};
+
+    // Helper: wrap raw SVG in a data URI for use as img src
+    function svgToDataUri(svg) {
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    // Signs are defined as functions returning SVG strings (dark aesthetic, green accent)
+    // Each is an anatomically accurate schematic of the ASL handshape
+    function makeSignSVG(letter) {
+      const bg = '#111';
+      const stroke = '#c8f0a0';
+      const fill = '#0d1f0d';
+      const w = 160, h = 180;
+
+      const signs = {
+        A: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M52 95 Q48 118 50 138 Q68 148 88 148 Q106 144 108 130 Q110 114 108 95"/>
+    <path d="M52 95 Q58 76 65 72 Q72 68 76 74 Q80 68 88 67 Q96 66 98 74 Q102 67 108 70 Q114 78 112 95"/>
+    <line x1="66" y1="72" x2="64" y2="95" stroke="${stroke}" stroke-width="1" opacity="0.5"/>
+    <line x1="85" y1="68" x2="84" y2="95" stroke="${stroke}" stroke-width="1" opacity="0.5"/>
+    <line x1="100" y1="70" x2="98" y2="95" stroke="${stroke}" stroke-width="1" opacity="0.5"/>
+    <path d="M52 98 Q43 110 41 122 Q43 132 52 134" fill="${fill}" stroke="${stroke}" stroke-width="2.2"/>
+    <ellipse cx="42" cy="118" rx="5" ry="7" fill="none" stroke="${stroke}" stroke-width="1.2" opacity="0.8"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">closed fist · thumb side</text>
+  </g>
+</svg>`,
+
+        B: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M44 100 Q42 124 44 140 Q64 150 86 150 Q104 146 106 132 Q107 116 105 100"/>
+    <path d="M50 100 Q48 72 50 38 Q52 28 58 28 Q64 28 66 38 Q68 68 66 100"/>
+    <path d="M66 100 Q65 70 66 34 Q68 24 75 24 Q82 24 84 34 Q85 68 83 100"/>
+    <path d="M83 100 Q83 72 84 40 Q87 30 94 30 Q101 30 103 40 Q104 70 102 100"/>
+    <path d="M100 100 Q101 76 102 50 Q105 40 112 40 Q118 40 119 50 Q119 76 117 100"/>
+    <path d="M44 106 Q50 112 70 114 Q82 114 88 110" fill="none" stroke="${stroke}" stroke-width="3"/>
+    <ellipse cx="44" cy="106" rx="7" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+    <ellipse cx="57" cy="32" rx="6" ry="7" fill="none" stroke="${stroke}" stroke-width="1.2" opacity="0.7"/>
+    <ellipse cx="75" cy="28" rx="6" ry="7" fill="none" stroke="${stroke}" stroke-width="1.2" opacity="0.7"/>
+    <ellipse cx="94" cy="34" rx="6" ry="7" fill="none" stroke="${stroke}" stroke-width="1.2" opacity="0.7"/>
+    <ellipse cx="112" cy="44" rx="5" ry="6" fill="none" stroke="${stroke}" stroke-width="1.2" opacity="0.7"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">4 fingers up · thumb across</text>
+  </g>
+</svg>`,
+
+        C: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M108 42 Q125 65 125 90 Q125 116 108 135" fill="none" stroke="${stroke}" stroke-width="3.5"/>
+    <path d="M108 42 Q88 28 66 28 Q44 28 30 42 Q22 62 22 90 Q22 116 30 135 Q44 148 66 148 Q88 148 108 135" fill="${fill}" stroke="${stroke}" stroke-width="2"/>
+    <path d="M30 42 Q22 62 22 90 Q22 116 30 135" fill="none" stroke="${stroke}" stroke-width="2"/>
+    <line x1="54" y1="28" x2="52" y2="46" stroke="${stroke}" stroke-width="1" opacity="0.4"/>
+    <line x1="75" y1="28" x2="75" y2="46" stroke="${stroke}" stroke-width="1" opacity="0.4"/>
+    <line x1="96" y1="32" x2="93" y2="48" stroke="${stroke}" stroke-width="1" opacity="0.4"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">curved C shape</text>
+  </g>
+</svg>`,
+
+        D: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M48 100 Q46 124 48 140 Q66 150 84 150 Q100 146 102 132 Q103 116 100 100"/>
+    <path d="M54 100 Q52 74 54 36 Q56 24 62 24 Q68 24 70 36 Q72 70 70 100"/>
+    <ellipse cx="62" cy="28" rx="7" ry="8" fill="none" stroke="${stroke}" stroke-width="1.5" opacity="0.8"/>
+    <path d="M70 100 Q78 88 86 84 Q94 80 100 87 Q104 94 102 102"/>
+    <path d="M80 100 Q90 94 97 94"/>
+    <path d="M92 100 Q99 97 104 100"/>
+    <path d="M48 106 Q46 114 48 122 Q54 130 66 126 Q76 120 78 110 Q79 102 76 100" fill="${fill}" stroke="${stroke}" stroke-width="2"/>
+    <ellipse cx="47" cy="114" rx="6" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">index up · others curl to thumb</text>
+  </g>
+</svg>`,
+
+        E: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M36 96 Q34 120 36 138 Q58 150 82 150 Q104 144 106 128 Q107 110 105 96"/>
+    <path d="M44 96 Q42 80 46 66 Q50 56 56 58 Q62 62 60 78 Q58 88 60 96"/>
+    <path d="M62 96 Q61 78 64 64 Q68 54 76 57 Q82 62 80 78 Q78 90 79 96"/>
+    <path d="M80 96 Q79 80 82 66 Q86 56 94 58 Q100 62 98 78 Q96 88 97 96"/>
+    <path d="M97 96 Q97 80 99 68 Q102 58 108 60 Q114 64 112 80 Q110 90 110 96"/>
+    <path d="M60 76 Q70 80 80 78 Q90 76 98 78" fill="none" stroke="${stroke}" stroke-width="2"/>
+    <path d="M36 106 Q40 112 50 114 Q64 116 74 112 Q82 108 82 100" fill="none" stroke="${stroke}" stroke-width="3"/>
+    <ellipse cx="37" cy="106" rx="6" ry="7" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">all fingers bent · thumb under</text>
+  </g>
+</svg>`,
+
+        F: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M38 100 Q36 124 38 140 Q58 150 80 150 Q100 144 102 128 Q102 112 100 100"/>
+    <path d="M65 100 Q63 72 65 38 Q67 26 74 26 Q81 26 83 38 Q84 70 82 100"/>
+    <path d="M82 100 Q82 74 84 44 Q87 32 94 32 Q101 32 103 44 Q104 72 102 100"/>
+    <path d="M100 100 Q101 78 103 52 Q106 42 113 42 Q120 42 121 52 Q121 78 119 100"/>
+    <path d="M50 100 Q48 108 50 120 Q56 130 66 126 Q72 122 70 112 Q68 104 65 100"/>
+    <path d="M38 108 Q42 114 50 118 Q58 122 65 118" fill="none" stroke="${stroke}" stroke-width="2.5"/>
+    <ellipse cx="39" cy="108" rx="6" ry="7" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+    <circle cx="56" cy="120" r="9" fill="none" stroke="${stroke}" stroke-width="2"/>
+    <ellipse cx="74" cy="30" rx="7" ry="8" fill="none" stroke="${stroke}" stroke-width="1.2" opacity="0.7"/>
+    <ellipse cx="94" cy="36" rx="6" ry="7" fill="none" stroke="${stroke}" stroke-width="1.2" opacity="0.7"/>
+    <ellipse cx="113" cy="46" rx="5" ry="6" fill="none" stroke="${stroke}" stroke-width="1.2" opacity="0.7"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">index+thumb circle · 3 up</text>
+  </g>
+</svg>`,
+
+        G: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M68 84 Q66 106 66 124 Q80 134 96 134 Q110 130 112 116 Q113 100 110 84"/>
+    <path d="M74 84 Q75 68 78 56 Q82 48 88 51 Q93 56 91 68 Q89 78 89 84"/>
+    <path d="M89 84 Q90 70 92 60 Q96 52 101 55 Q106 60 104 72 Q102 80 103 84"/>
+    <path d="M103 84 Q104 73 106 64 Q109 56 113 58 Q116 63 114 74 Q112 81 113 84"/>
+    <path d="M68 92 Q46 90 22 88 Q16 86 16 82 Q16 78 22 77 Q46 76 68 78" fill="${fill}" stroke="${stroke}" stroke-width="2.5"/>
+    <ellipse cx="18" cy="83" rx="7" ry="7" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M68 82 Q60 68 58 54 Q58 44 62 40 Q68 38 72 46 Q74 56 74 80" fill="${fill}" stroke="${stroke}" stroke-width="2.5"/>
+    <ellipse cx="60" cy="42" rx="6" ry="7" fill="none" stroke="${stroke}" stroke-width="1.2" opacity="0.8"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">index+thumb point sideways</text>
+  </g>
+</svg>`,
+
+        H: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M70 86 Q68 108 68 126 Q84 136 100 136 Q114 132 116 118 Q117 102 115 86"/>
+    <path d="M88 86 Q90 70 92 58 Q96 50 102 53 Q107 58 105 72 Q103 82 104 86"/>
+    <path d="M103 86 Q105 72 107 62 Q110 54 115 56 Q119 61 117 74 Q115 82 116 86"/>
+    <path d="M70 88 Q46 86 20 84 Q14 82 14 78 Q14 74 20 73 Q46 72 70 74"/>
+    <path d="M70 100 Q46 100 20 100 Q14 100 14 97 Q14 94 20 93 Q46 92 70 92"/>
+    <ellipse cx="16" cy="78" rx="7" ry="6" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <ellipse cx="16" cy="97" rx="7" ry="6" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M70 110 Q62 116 58 124 Q58 132 64 136 Q72 138 77 130" fill="none" stroke="${stroke}" stroke-width="2.5"/>
+    <ellipse cx="57" cy="124" rx="6" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">index+middle sideways together</text>
+  </g>
+</svg>`,
+
+        I: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M38 96 Q36 120 38 138 Q58 150 82 150 Q102 144 104 128 Q105 110 102 96"/>
+    <path d="M46 96 Q44 80 48 66 Q52 56 58 59 Q64 64 62 78 Q60 88 61 96"/>
+    <path d="M62 96 Q61 80 64 66 Q68 56 76 59 Q82 64 80 78 Q78 90 79 96"/>
+    <path d="M79 96 Q79 80 81 66 Q85 56 93 59 Q99 64 97 78 Q95 90 96 96"/>
+    <path d="M38 104 Q46 110 62 111 Q74 111 82 106" fill="none" stroke="${stroke}" stroke-width="2.5"/>
+    <path d="M96 96 Q96 74 97 50 Q100 36 106 36 Q112 36 114 50 Q114 74 112 96"/>
+    <ellipse cx="106" cy="40" rx="7" ry="8" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">pinky only extended up</text>
+  </g>
+</svg>`,
+
+        J: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M38 96 Q36 120 38 138 Q58 150 82 150 Q102 144 104 128 Q105 110 102 96"/>
+    <path d="M46 96 Q44 80 48 66 Q52 56 58 59 Q64 64 62 78 Q60 88 61 96"/>
+    <path d="M62 96 Q61 80 64 66 Q68 56 76 59 Q82 64 80 78 Q78 90 79 96"/>
+    <path d="M79 96 Q79 80 81 66 Q85 56 93 59 Q99 64 97 78 Q95 90 96 96"/>
+    <path d="M38 104 Q46 110 62 111 Q74 111 82 106" fill="none" stroke="${stroke}" stroke-width="2.5"/>
+    <path d="M96 96 Q96 74 97 50 Q100 36 106 36 Q112 36 114 50 Q114 74 112 96"/>
+    <ellipse cx="106" cy="40" rx="7" ry="8" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M120 40 Q132 52 130 70 Q128 84 118 88" fill="none" stroke="${stroke}" stroke-width="1.8" stroke-dasharray="4,3" opacity="0.8"/>
+    <polygon points="114,90 122,84 118,93" fill="${stroke}" opacity="0.8"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">pinky up · trace J in air</text>
+  </g>
+</svg>`,
+
+        K: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M38 100 Q36 124 38 140 Q58 150 82 150 Q102 144 104 128 Q104 112 102 100"/>
+    <path d="M82 100 Q84 82 86 68 Q90 58 97 61 Q103 66 101 80 Q99 92 100 100"/>
+    <path d="M99 100 Q100 84 102 72 Q105 64 111 66 Q116 71 114 84 Q112 94 113 100"/>
+    <path d="M48 100 Q44 76 42 52 Q40 36 46 30 Q52 26 58 34 Q62 50 60 76 Q59 90 58 100"/>
+    <ellipse cx="47" cy="32" rx="7" ry="9" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M60 100 Q64 78 68 54 Q72 38 78 34 Q84 32 88 42 Q90 60 86 80 Q82 94 80 100"/>
+    <ellipse cx="83" cy="37" rx="7" ry="8" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M38 108 Q44 116 56 118 Q68 120 76 114 Q82 108 80 100" fill="none" stroke="${stroke}" stroke-width="3"/>
+    <ellipse cx="39" cy="108" rx="7" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">index+middle up · thumb between</text>
+  </g>
+</svg>`,
+
+        L: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M56 96 Q54 120 56 138 Q76 150 98 150 Q116 144 118 128 Q119 110 116 96"/>
+    <path d="M66 96 Q68 78 70 62 Q74 52 82 55 Q88 60 86 76 Q84 88 85 96"/>
+    <path d="M85 96 Q87 78 90 64 Q94 54 102 57 Q108 62 106 78 Q104 90 105 96"/>
+    <path d="M104 96 Q106 80 108 66 Q111 58 116 60 Q121 65 119 80 Q117 90 117 96"/>
+    <path d="M56 100 Q38 98 18 96 Q12 94 12 90 Q12 86 18 85 Q38 84 56 88"/>
+    <ellipse cx="14" cy="91" rx="7" ry="7" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M56 96 Q54 68 56 34 Q58 22 66 22 Q74 22 76 34 Q78 66 76 96"/>
+    <ellipse cx="66" cy="26" rx="8" ry="9" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">index up · thumb out (L shape)</text>
+  </g>
+</svg>`,
+
+        M: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M36 96 Q34 120 36 138 Q56 150 80 150 Q102 144 104 128 Q105 110 102 96"/>
+    <path d="M95 96 Q97 78 100 64 Q104 54 110 57 Q116 62 114 78 Q112 90 113 96"/>
+    <path d="M44 96 Q42 82 46 68 Q50 58 58 60 Q65 64 63 78 Q61 88 62 96"/>
+    <path d="M62 96 Q62 82 65 68 Q69 58 78 60 Q85 65 83 78 Q81 90 82 96"/>
+    <path d="M82 96 Q82 82 85 68 Q89 58 97 60 Q104 65 102 78 Q100 90 100 96"/>
+    <path d="M58 62 Q68 66 78 64 Q88 62 96 64" fill="none" stroke="${stroke}" stroke-width="2"/>
+    <path d="M36 106 Q40 114 52 118 Q68 122 82 118 Q92 114 92 106" fill="none" stroke="${stroke}" stroke-width="3"/>
+    <ellipse cx="37" cy="106" rx="7" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">3 fingers folded over thumb</text>
+  </g>
+</svg>`,
+
+        N: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M36 96 Q34 120 36 138 Q56 150 80 150 Q102 144 104 128 Q105 110 102 96"/>
+    <path d="M80 96 Q82 78 84 64 Q88 54 96 57 Q102 62 100 76 Q98 88 99 96"/>
+    <path d="M99 96 Q100 80 102 68 Q105 58 112 60 Q118 65 116 80 Q114 90 115 96"/>
+    <path d="M44 96 Q42 82 46 68 Q50 58 58 60 Q65 64 63 78 Q61 88 62 96"/>
+    <path d="M62 96 Q62 82 65 68 Q69 58 78 60 Q85 65 83 78 Q81 90 82 96"/>
+    <path d="M56 62 Q68 66 80 64" fill="none" stroke="${stroke}" stroke-width="2"/>
+    <path d="M36 106 Q40 114 52 118 Q65 122 76 118 Q82 114 82 106" fill="none" stroke="${stroke}" stroke-width="3"/>
+    <ellipse cx="37" cy="106" rx="7" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">2 fingers folded over thumb</text>
+  </g>
+</svg>`,
+
+        O: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M44 118 Q42 134 44 146 Q64 156 84 156 Q102 152 104 140 Q105 128 102 118"/>
+    <ellipse cx="78" cy="88" rx="34" ry="36" fill="${fill}" stroke="${stroke}" stroke-width="2.2"/>
+    <ellipse cx="78" cy="88" rx="20" ry="22" fill="${bg}" stroke="none"/>
+    <path d="M78 52 Q60 48 44 60 Q36 72 38 88"/>
+    <path d="M78 52 Q96 48 112 60 Q120 72 118 88"/>
+    <path d="M38 88 Q36 106 44 116 Q56 122 70 120"/>
+    <path d="M118 88 Q120 106 112 116 Q100 122 86 120"/>
+    <line x1="62" y1="52" x2="60" y2="68" stroke="${stroke}" stroke-width="1" opacity="0.4"/>
+    <line x1="78" y1="52" x2="78" y2="68" stroke="${stroke}" stroke-width="1" opacity="0.4"/>
+    <line x1="94" y1="54" x2="92" y2="70" stroke="${stroke}" stroke-width="1" opacity="0.4"/>
+    <text x="80" y="172" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">fingers+thumb form O circle</text>
+  </g>
+</svg>`,
+
+        P: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M62 56 Q60 78 60 98 Q76 108 94 108 Q108 104 110 90 Q111 74 108 56"/>
+    <path d="M78 56 Q80 44 84 34 Q88 26 95 29 Q102 34 100 46 Q98 56 99 56"/>
+    <path d="M97 56 Q99 46 102 36 Q105 28 112 30 Q118 36 116 48 Q114 56 115 56"/>
+    <path d="M64 60 Q60 82 58 110 Q58 122 62 128 Q68 132 74 126 Q76 116 76 88 Q76 72 72 60"/>
+    <ellipse cx="64" cy="126" rx="7" ry="7" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M74 60 Q76 82 78 110 Q78 122 82 128 Q88 132 94 126 Q96 116 94 88 Q92 72 88 60"/>
+    <ellipse cx="86" cy="126" rx="7" ry="7" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M62 68 Q54 78 50 92 Q50 104 58 110 Q68 116 78 112 Q86 108 84 96" fill="none" stroke="${stroke}" stroke-width="2.5"/>
+    <ellipse cx="49" cy="92" rx="7" ry="10" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">like K · pointing downward</text>
+  </g>
+</svg>`,
+
+        Q: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M58 58 Q56 80 56 100 Q72 110 90 110 Q106 106 108 92 Q109 76 106 58"/>
+    <path d="M76 58 Q78 46 82 36 Q86 28 93 31 Q100 36 98 48 Q96 58 97 58"/>
+    <path d="M95 58 Q97 48 100 38 Q103 30 110 32 Q116 38 114 50 Q112 58 113 58"/>
+    <path d="M60 62 Q56 84 54 114 Q54 126 58 132 Q64 136 70 130 Q72 118 72 88 Q72 74 68 62"/>
+    <ellipse cx="62" cy="130" rx="7" ry="7" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M46 68 Q38 80 36 96 Q36 110 44 116 Q52 122 60 118" fill="none" stroke="${stroke}" stroke-width="2.5"/>
+    <ellipse cx="36" cy="96" rx="7" ry="10" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">like G · pointing downward</text>
+  </g>
+</svg>`,
+
+        R: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M36 100 Q34 124 36 140 Q58 152 82 152 Q104 146 106 130 Q107 112 104 100"/>
+    <path d="M84 100 Q86 82 88 68 Q92 58 100 61 Q106 66 104 80 Q102 92 103 100"/>
+    <path d="M102 100 Q104 84 106 72 Q109 62 116 64 Q122 70 120 84 Q118 94 119 100"/>
+    <path d="M38 108 Q44 114 56 116 Q68 118 76 112" fill="none" stroke="${stroke}" stroke-width="2.5"/>
+    <ellipse cx="39" cy="108" rx="7" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M54 100 Q56 78 62 52 Q66 36 72 32 Q80 30 84 40 Q86 56 80 78 Q76 92 74 100"/>
+    <path d="M66 100 Q62 78 56 54 Q52 38 56 32 Q62 28 68 36 Q72 52 72 76 Q72 90 70 100"/>
+    <circle cx="66" cy="78" r="6" fill="${bg}" stroke="${stroke}" stroke-width="2"/>
+    <ellipse cx="72" cy="34" rx="7" ry="7" fill="none" stroke="${stroke}" stroke-width="1.5" opacity="0.7"/>
+    <ellipse cx="60" cy="34" rx="7" ry="7" fill="none" stroke="${stroke}" stroke-width="1.5" opacity="0.7"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">index+middle crossed fingers</text>
+  </g>
+</svg>`,
+
+        S: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M36 84 Q34 110 36 130 Q58 142 84 142 Q106 136 108 118 Q110 100 108 84"/>
+    <path d="M36 84 Q46 70 58 68 Q66 67 70 72 Q74 67 82 67 Q92 67 94 73 Q98 67 108 70 Q114 78 112 84"/>
+    <line x1="56" y1="70" x2="54" y2="84" stroke="${stroke}" stroke-width="1.2" opacity="0.5"/>
+    <line x1="76" y1="68" x2="74" y2="84" stroke="${stroke}" stroke-width="1.2" opacity="0.5"/>
+    <line x1="96" y1="70" x2="94" y2="84" stroke="${stroke}" stroke-width="1.2" opacity="0.5"/>
+    <path d="M36 94 Q44 90 58 89 Q74 88 86 89 Q98 90 104 94" fill="none" stroke="${stroke}" stroke-width="3.5"/>
+    <ellipse cx="37" cy="94" rx="8" ry="9" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+    <text x="80" y="160" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">tight fist · thumb over fingers</text>
+  </g>
+</svg>`,
+
+        T: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M36 90 Q34 114 36 132 Q58 144 84 144 Q106 138 108 120 Q110 102 108 90"/>
+    <path d="M36 90 Q46 76 58 74 Q66 73 70 78 Q74 73 82 73 Q92 74 94 80 Q98 74 108 76 Q114 84 112 90"/>
+    <line x1="56" y1="76" x2="54" y2="90" stroke="${stroke}" stroke-width="1.2" opacity="0.4"/>
+    <line x1="76" y1="74" x2="74" y2="90" stroke="${stroke}" stroke-width="1.2" opacity="0.4"/>
+    <line x1="96" y1="76" x2="94" y2="90" stroke="${stroke}" stroke-width="1.2" opacity="0.4"/>
+    <path d="M36 100 Q44 96 56 95" fill="none" stroke="${stroke}" stroke-width="3"/>
+    <ellipse cx="37" cy="100" rx="8" ry="9" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+    <ellipse cx="64" cy="78" rx="9" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="2.5"/>
+    <text x="80" y="160" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">thumb pokes between index+middle</text>
+  </g>
+</svg>`,
+
+        U: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M36 100 Q34 124 36 140 Q58 152 82 152 Q104 146 106 130 Q107 112 104 100"/>
+    <path d="M84 100 Q86 80 88 64 Q92 52 100 55 Q106 60 104 76 Q102 90 103 100"/>
+    <path d="M102 100 Q104 82 106 68 Q109 58 116 60 Q122 66 120 82 Q118 94 119 100"/>
+    <path d="M36 108 Q42 114 56 116 Q66 117 72 112" fill="none" stroke="${stroke}" stroke-width="2.5"/>
+    <ellipse cx="37" cy="108" rx="7" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M50 100 Q48 72 50 36 Q52 24 60 24 Q68 24 72 36 Q74 68 72 100"/>
+    <line x1="61" y1="100" x2="61" y2="36" stroke="${stroke}" stroke-width="1" opacity="0.4"/>
+    <ellipse cx="57" cy="28" rx="7" ry="8" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <ellipse cx="68" cy="28" rx="7" ry="8" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">index+middle together upward</text>
+  </g>
+</svg>`,
+
+        V: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M36 104 Q34 128 36 144 Q58 156 84 156 Q108 150 110 134 Q111 116 108 104"/>
+    <path d="M86 104 Q88 84 92 64 Q96 50 106 54 Q114 60 112 78 Q110 94 111 104"/>
+    <path d="M110 104 Q112 86 114 70 Q117 58 124 60 Q130 66 128 84 Q126 98 127 104"/>
+    <path d="M36 112 Q42 120 56 122 Q68 123 76 118" fill="none" stroke="${stroke}" stroke-width="2.5"/>
+    <ellipse cx="37" cy="112" rx="7" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M50 104 Q42 78 38 50 Q36 36 42 28 Q50 24 56 36 Q60 56 62 82 Q63 96 62 104"/>
+    <ellipse cx="41" cy="30" rx="8" ry="9" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M72 104 Q78 78 84 52 Q88 36 96 34 Q104 34 106 46 Q108 64 102 86 Q98 98 94 104"/>
+    <ellipse cx="100" cy="36" rx="8" ry="9" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <text x="80" y="172" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">index+middle spread V apart</text>
+  </g>
+</svg>`,
+
+        W: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M26 104 Q24 128 26 144 Q50 156 80 156 Q108 150 112 134 Q113 116 110 104"/>
+    <path d="M26 112 Q32 120 48 122 Q60 123 68 118" fill="none" stroke="${stroke}" stroke-width="2.5"/>
+    <ellipse cx="27" cy="112" rx="7" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M90 104 Q92 84 96 64 Q100 48 110 52 Q118 58 116 78 Q114 94 115 104"/>
+    <path d="M114 104 Q116 86 118 70 Q121 58 128 60 Q134 66 132 84 Q130 98 131 104"/>
+    <path d="M38 104 Q28 78 24 50 Q22 34 30 26 Q38 22 44 36 Q48 58 50 82 Q51 96 50 104"/>
+    <ellipse cx="29" cy="28" rx="8" ry="9" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M56 104 Q58 78 62 50 Q66 34 74 32 Q82 32 84 44 Q86 64 82 86 Q78 98 76 104"/>
+    <ellipse cx="77" cy="34" rx="8" ry="9" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M80 104 Q86 78 92 52 Q96 36 104 34 Q112 34 114 48 Q116 68 110 88 Q104 100 100 104"/>
+    <ellipse cx="108" cy="36" rx="8" ry="9" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <text x="80" y="172" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">3 fingers up spread W shape</text>
+  </g>
+</svg>`,
+
+        X: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M36 96 Q34 120 36 138 Q58 150 82 150 Q104 144 106 128 Q107 110 104 96"/>
+    <path d="M64 96 Q65 82 68 68 Q72 58 80 61 Q87 66 85 80 Q83 92 84 96"/>
+    <path d="M84 96 Q86 80 88 68 Q92 58 100 61 Q106 66 104 80 Q102 92 103 96"/>
+    <path d="M36 106 Q42 112 56 114 Q68 115 76 110" fill="none" stroke="${stroke}" stroke-width="2.5"/>
+    <ellipse cx="37" cy="106" rx="7" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M46 96 Q44 78 46 60 Q48 46 56 42 Q64 40 68 50 Q70 64 66 80 Q62 90 60 96"/>
+    <path d="M58 62 Q56 52 60 46 Q66 42 70 48 Q72 56 68 68" fill="none" stroke="${stroke}" stroke-width="2.5"/>
+    <ellipse cx="62" cy="46" rx="8" ry="9" fill="none" stroke="${stroke}" stroke-width="2"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">index finger hooked/bent</text>
+  </g>
+</svg>`,
+
+        Y: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M42 92 Q40 116 42 134 Q62 146 84 146 Q104 140 106 124 Q107 106 104 92"/>
+    <path d="M52 92 Q54 76 58 62 Q62 52 70 55 Q77 60 75 76 Q73 86 74 92"/>
+    <path d="M74 92 Q76 76 80 62 Q84 52 92 55 Q99 60 97 76 Q95 88 96 92"/>
+    <path d="M96 92 Q98 76 100 64 Q104 54 112 57 Q118 63 116 78 Q114 88 115 92"/>
+    <path d="M42 98 Q22 94 8 92 Q4 90 4 86 Q4 82 8 81 Q22 80 42 84"/>
+    <ellipse cx="6" cy="87" rx="7" ry="7" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M100 92 Q100 70 102 46 Q104 32 112 32 Q120 32 122 46 Q122 70 120 92"/>
+    <ellipse cx="112" cy="36" rx="8" ry="9" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <text x="80" y="162" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">thumb out + pinky up</text>
+  </g>
+</svg>`,
+
+        Z: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
+  <rect width="160" height="180" fill="${bg}" rx="8"/>
+  <g fill="${fill}" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M36 98 Q34 122 36 140 Q58 152 82 152 Q104 146 106 130 Q107 112 104 98"/>
+    <path d="M64 98 Q65 82 68 68 Q72 58 80 61 Q87 66 85 80 Q83 92 84 98"/>
+    <path d="M84 98 Q86 80 88 68 Q92 58 100 61 Q106 66 104 80 Q102 92 103 98"/>
+    <path d="M36 108 Q42 114 56 116 Q68 117 76 112" fill="none" stroke="${stroke}" stroke-width="2.5"/>
+    <ellipse cx="37" cy="108" rx="7" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M46 98 Q44 74 46 42 Q48 28 56 26 Q64 26 68 38 Q70 58 68 80 Q66 92 64 98"/>
+    <ellipse cx="58" cy="28" rx="8" ry="9" fill="none" stroke="${stroke}" stroke-width="1.8"/>
+    <path d="M48 42 L90 42" stroke="${stroke}" stroke-width="2" stroke-dasharray="5,4" opacity="0.8"/>
+    <path d="M90 42 L48 80" stroke="${stroke}" stroke-width="2" stroke-dasharray="5,4" opacity="0.8"/>
+    <path d="M48 80 L90 80" stroke="${stroke}" stroke-width="2" stroke-dasharray="5,4" opacity="0.8"/>
+    <polygon points="90,76 96,80 90,84" fill="${stroke}" opacity="0.8"/>
+    <text x="80" y="166" text-anchor="middle" fill="${stroke}" font-size="11" font-family="sans-serif" opacity="0.6">index traces Z in air</text>
+  </g>
+</svg>`
+      };
+
+      return signs[letter] || signs.A;
+    }
+
+    // Build the ASL_SVGS lookup on first access
+    function getSignSVG(letter) {
+      if (!ASL_SVGS[letter]) {
+        ASL_SVGS[letter] = makeSignSVG(letter);
+      }
+      return ASL_SVGS[letter];
+    }
+
+    function getSignImgTag(letter, size = 120) {
+      const svg = getSignSVG(letter);
+      const uri = svgToDataUri(svg);
+      return `<img src="${uri}" width="${size}" height="${size}" alt="ASL sign for ${letter}" style="border-radius:8px;display:block;">`;
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  STATE
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    let CLAUDE_KEY = localStorage.getItem('hs_key') || '';
+    let transcript = '';
+    let practiceTarget = '';
+    let practiceStreak = 0, practiceTotal = 0, practiceCorrect = 0;
+    let hands1 = null, hands2 = null, handsCall = null;
+    let cam1 = null, cam2 = null, camCall = null;
+    let detectionPaused = false;
+    let lastLetter = '', lastLetterCount = 0;
+    let frameCount = 0, lastFpsTime = Date.now();
+    let translationWords = [], translationIndex = 0, translationTimer = null;
+    let translationPlaying = false;
+    let practiceActive = false;
+    let practiceHoldCount = 0;
+    let bestCallScore = 0;
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  ASL DATA — Detailed handshape descriptions for high accuracy
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    const ASL_ALPHA = {
+      A: { emoji: '🤜', desc: 'Closed fist, thumb to side', hint: 'Curl all fingers, thumb rests on side of index' },
+      B: { emoji: '✋', desc: '4 fingers up, thumb across palm', hint: 'Fingers straight & together, thumb folded across palm' },
+      C: { emoji: '🤏', desc: 'Curved hand like letter C', hint: 'Curve fingers and thumb to form a C shape' },
+      D: { emoji: '👆', desc: 'Index up, others curl touch thumb', hint: 'Index finger points up, other fingers curl touching thumb' },
+      E: { emoji: '🤞', desc: 'Fingers bent, thumb under', hint: 'Curl all fingers downward, thumb tucks under' },
+      F: { emoji: '👌', desc: 'Index+thumb circle, 3 fingers up', hint: 'Touch index to thumb forming circle, 3 fingers extended' },
+      G: { emoji: '👉', desc: 'Index+thumb point sideways', hint: 'Index and thumb point horizontally to the side' },
+      H: { emoji: '✌️', desc: 'Index+middle point sideways', hint: 'Index and middle extend horizontally together' },
+      I: { emoji: '🤙', desc: 'Pinky up, others closed', hint: 'Only pinky extends upward, fist otherwise' },
+      J: { emoji: '🤙', desc: 'J-shape traced by pinky', hint: 'Start I-shape, trace J in the air with pinky' },
+      K: { emoji: '✌️', desc: 'Index+middle up, thumb between', hint: 'V-shape with thumb touching between index & middle' },
+      L: { emoji: '👈', desc: 'L-shape: index up, thumb out', hint: 'Index points up, thumb points outward, L-shape' },
+      M: { emoji: '✊', desc: '3 fingers over thumb', hint: 'Three fingers fold over tucked thumb' },
+      N: { emoji: '✊', desc: '2 fingers over thumb', hint: 'Two fingers fold over tucked thumb' },
+      O: { emoji: '👌', desc: 'Fingers+thumb form O circle', hint: 'All fingers curve to meet thumb in an O shape' },
+      P: { emoji: '🤟', desc: 'K pointing downward', hint: 'Like K but pointed downward/forward' },
+      Q: { emoji: '👉', desc: 'G pointing downward', hint: 'Like G but pointed downward' },
+      R: { emoji: '✌️', desc: 'Index+middle crossed', hint: 'Cross middle finger over index finger, both extended' },
+      S: { emoji: '✊', desc: 'Fist, thumb over fingers', hint: 'Tight fist with thumb across front of fingers' },
+      T: { emoji: '✊', desc: 'Thumb between index+middle', hint: 'Fist with thumb poking between index and middle fingers' },
+      U: { emoji: '✌️', desc: 'Index+middle up together', hint: 'Index and middle fingers together pointing up' },
+      V: { emoji: '✌️', desc: 'Index+middle V apart', hint: 'Index and middle in V-shape spread apart' },
+      W: { emoji: '🖖', desc: '3 fingers up spread', hint: 'Index, middle, ring up and spread — W shape' },
+      X: { emoji: '☝️', desc: 'Index bent/hooked', hint: 'Hook index finger like a claw' },
+      Y: { emoji: '🤙', desc: 'Thumb+pinky out', hint: 'Thumb and pinky extend, other fingers closed' },
+      Z: { emoji: '☝️', desc: 'Z traced by index', hint: 'Point index and trace Z shape in air' }
+    };
+
+    const ASL_NUMBERS = {
+      '0': 'Fingers+thumb form O',
+      '1': 'Index up only',
+      '2': 'Index+middle up (V)',
+      '3': 'Index+middle+ring up',
+      '4': '4 fingers up, thumb tucked',
+      '5': 'All 5 fingers spread',
+      '6': 'Pinky+thumb out, 3 folded',
+      '7': 'Ring+thumb touch, others up',
+      '8': 'Middle+thumb touch, others up',
+      '9': 'Index+thumb circle, others up',
+      '10': 'Fist with thumb, shake hand'
+    };
+
+    const ASL_HAND_SVG = {
+      A: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter A"> <defs> <radialGradient id="pgA" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="88" width="48" height="48" rx="10" fill="url(#pgA)" stroke="#6b4f2a" stroke-width="1.2"/> <ellipse cx="42" cy="88" rx="5.5" ry="6.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="51" cy="88" rx="5.5" ry="6.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="60" cy="88" rx="5.5" ry="6.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="69" cy="88" rx="5.5" ry="6.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <rect x="77" y="95" width="13" height="24" rx="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="83.5" cy="100.0" rx="3" ry="3.9000000000000004" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <path d="M38 100 Q60 96 82 100" fill="none" stroke="#b89060" stroke-width="1" opacity="0.6"/> </svg>`,
+      B: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter B"> <defs> <radialGradient id="pgB" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="38" y="98" width="44" height="44" rx="9" fill="url(#pgB)" stroke="#6b4f2a" stroke-width="1.2"/> <rect x="38" y="22" width="10" height="82" rx="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="43.0" cy="27.0" rx="3.2" ry="4.16" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <rect x="47" y="22" width="10" height="82" rx="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="52.0" cy="27.0" rx="3.2" ry="4.16" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <rect x="56" y="22" width="10" height="82" rx="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="61.0" cy="27.0" rx="3.2" ry="4.16" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <rect x="65" y="22" width="10" height="82" rx="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="70.0" cy="27.0" rx="3.2" ry="4.16" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <rect x="39" y="100" width="22" height="10" rx="5" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.9"/> <circle cx="43.0" cy="98.0" r="3.5" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.5"/> <circle cx="52.0" cy="98.0" r="3.5" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.5"/> <circle cx="61.0" cy="98.0" r="3.5" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.5"/> <circle cx="70.0" cy="98.0" r="3.5" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.5"/> </svg>`,
+      C: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter C"> <defs> <radialGradient id="pgC" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <path d="M 35 70 Q 28 90 35 115" fill="none" stroke="#e8d5b7" stroke-width="14" stroke-linecap="round"/> <path d="M 35 70 Q 28 90 35 115" fill="none" stroke="#6b4f2a" stroke-width="1" opacity="0.7"/> <path d="M 42 45 Q 88 45 88 85 Q 88 118 58 128" fill="none" stroke="#e8d5b7" stroke-width="14" stroke-linecap="round"/> <path d="M 42 45 Q 88 45 88 85 Q 88 118 58 128" fill="none" stroke="#6b4f2a" stroke-width="1" opacity="0.6"/> <circle cx="42" cy="45" r="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <circle cx="55" cy="40" r="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <circle cx="65" cy="41" r="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <circle cx="74" cy="44" r="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <circle cx="35" cy="70" r="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> </svg>`,
+      D: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter D"> <defs> <radialGradient id="pgD" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="40" y="92" width="40" height="45" rx="9" fill="url(#pgD)" stroke="#6b4f2a" stroke-width="1.2"/> <rect x="53" y="25" width="11" height="73" rx="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="58.5" cy="30.0" rx="3.2" ry="4.16" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <ellipse cx="64" cy="105" rx="5" ry="4.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8" transform="rotate(0 64 105)"/> <ellipse cx="70" cy="110" rx="5" ry="4.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8" transform="rotate(10 70 110)"/> <ellipse cx="75" cy="115" rx="5" ry="4.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8" transform="rotate(20 75 115)"/> <path d="M42 110 Q55 125 68 118" fill="none" stroke="#e8d5b7" stroke-width="11" stroke-linecap="round"/> <path d="M42 110 Q55 125 68 118" fill="none" stroke="#6b4f2a" stroke-width="0.8"/> <circle cx="58.5" cy="96.0" r="3.5" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.5"/> </svg>`,
+      E: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter E"> <defs> <radialGradient id="pgE" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="90" width="48" height="48" rx="10" fill="url(#pgE)" stroke="#6b4f2a" stroke-width="1.2"/> <ellipse cx="42" cy="90" rx="5.5" ry="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <rect x="38" y="78" width="9" height="18" rx="4" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.7" transform="rotate(-15 42 90)"/> <ellipse cx="51" cy="90" rx="5.5" ry="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <rect x="47" y="80" width="9" height="18" rx="4" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.7" transform="rotate(-10 51 90)"/> <ellipse cx="60" cy="90" rx="5.5" ry="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <rect x="56" y="82" width="9" height="18" rx="4" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.7" transform="rotate(-5 60 90)"/> <ellipse cx="69" cy="90" rx="5.5" ry="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <rect x="65" y="84" width="9" height="18" rx="4" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.7" transform="rotate(0 69 90)"/> <rect x="37" y="102" width="14" height="8" rx="4" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> </svg>`,
+      F: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter F"> <defs> <radialGradient id="pgF" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="95" width="48" height="45" rx="9" fill="url(#pgF)" stroke="#6b4f2a" stroke-width="1.2"/> <rect x="51" y="30" width="10" height="71" rx="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="56.0" cy="35.0" rx="3" ry="3.9000000000000004" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <circle cx="56.0" cy="95.0" r="3" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.5"/> <rect x="60" y="30" width="10" height="71" rx="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="65.0" cy="35.0" rx="3" ry="3.9000000000000004" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <circle cx="65.0" cy="95.0" r="3" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.5"/> <rect x="68" y="30" width="10" height="71" rx="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="73.0" cy="35.0" rx="3" ry="3.9000000000000004" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <circle cx="73.0" cy="95.0" r="3" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.5"/> <circle cx="44" cy="80" r="9" fill="none" stroke="#e8d5b7" stroke-width="9"/> <circle cx="44" cy="80" r="9" fill="none" stroke="#6b4f2a" stroke-width="0.8"/> <circle cx="44" cy="71" r="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <circle cx="36" cy="78" r="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> </svg>`,
+      G: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter G"> <defs> <radialGradient id="pgG" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="95" width="44" height="44" rx="9" fill="url(#pgG)" stroke="#6b4f2a" stroke-width="1.2"/> <rect x="60" y="88" width="48" height="10" rx="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="104.0" cy="93.0" rx="3.5" ry="4.55" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <rect x="64" y="96" width="30" height="9" rx="4.5" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="44" cy="95" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="52" cy="95" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="60" cy="95" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="68" cy="95" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> </svg>`,
+      H: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter H"> <defs> <radialGradient id="pgH" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="100" width="44" height="40" rx="9" fill="url(#pgH)" stroke="#6b4f2a" stroke-width="1.2"/> <rect x="62" y="84" width="46" height="10" rx="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <rect x="62" y="96" width="44" height="10" rx="5" fill="#c4a882" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="104.0" cy="89.0" rx="3.2" ry="4.16" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <ellipse cx="102.0" cy="101.0" rx="3.2" ry="4.16" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <ellipse cx="44" cy="100" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="53" cy="100" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="62" cy="100" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> </svg>`,
+      I: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter I"> <defs> <radialGradient id="pgI" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="96" width="44" height="45" rx="9" fill="url(#pgI)" stroke="#6b4f2a" stroke-width="1.2"/> <rect x="65" y="22" width="10" height="80" rx="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="70.0" cy="28.0" rx="3" ry="3.9000000000000004" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <ellipse cx="42" cy="96" rx="5" ry="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="51" cy="96" rx="5" ry="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="58" cy="96" rx="5" ry="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <rect x="36" y="104" width="12" height="20" rx="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <circle cx="70.0" cy="96.0" r="3" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.5"/> </svg>`,
+      J: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter J"> <defs> <radialGradient id="pgJ" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="96" width="44" height="45" rx="9" fill="url(#pgJ)" stroke="#6b4f2a" stroke-width="1.2"/> <rect x="65" y="22" width="10" height="80" rx="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="70.0" cy="28.0" rx="3" ry="3.9000000000000004" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <ellipse cx="42" cy="96" rx="5" ry="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="51" cy="96" rx="5" ry="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="58" cy="96" rx="5" ry="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <rect x="36" y="104" width="12" height="20" rx="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <path d="M70 22 Q85 22 85 40 Q85 55 75 60" fill="none" stroke="#c8f0a0" stroke-width="2" stroke-dasharray="3 2" marker-end="url(#arrowJ)"/> <defs><marker id="arrowJ" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 Z" fill="#c8f0a0"/></marker></defs> </svg>`,
+      K: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter K"> <defs> <radialGradient id="pgK" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="100" width="44" height="42" rx="9" fill="url(#pgK)" stroke="#6b4f2a" stroke-width="1.2"/> <rect x="50" y="30" width="11" height="76" rx="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="55.5" cy="35.0" rx="3.2" ry="4.16" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <rect x="61" y="40" width="10" height="68" rx="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1" transform="rotate(20 61 100)"/> <circle cx="75" cy="38" r="4.5" fill="#f5c8a0" stroke="#6b4f2a" stroke-width="0.8"/> <rect x="40" y="70" width="16" height="9" rx="4" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.9" transform="rotate(-35 48 74)"/> <ellipse cx="68" cy="100" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="76" cy="100" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> </svg>`,
+      L: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter L"> <defs> <radialGradient id="pgL" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="100" width="44" height="42" rx="9" fill="url(#pgL)" stroke="#6b4f2a" stroke-width="1.2"/> <rect x="50" y="22" width="11" height="84" rx="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="55.5" cy="28.0" rx="3.2" ry="4.16" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <rect x="14" y="100" width="44" height="11" rx="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="18.0" cy="105.5" rx="3.5" ry="4.55" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <ellipse cx="62" cy="100" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="70" cy="100" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="78" cy="100" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> </svg>`,
+      M: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter M"> <defs> <radialGradient id="pgM" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="94" width="48" height="48" rx="10" fill="url(#pgM)" stroke="#6b4f2a" stroke-width="1.2"/> <ellipse cx="44" cy="94" rx="5.5" ry="7" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="53" cy="92" rx="5.5" ry="7" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="62" cy="93" rx="5.5" ry="7" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="71" cy="96" rx="4.5" ry="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <rect x="37" y="106" width="10" height="6" rx="3" fill="#b89060" stroke="#6b4f2a" stroke-width="0.7"/> <path d="M38 104 Q60 100 82 104" fill="none" stroke="#b89060" stroke-width="1.2" opacity="0.5"/> </svg>`,
+      N: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter N"> <defs> <radialGradient id="pgN" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="94" width="48" height="48" rx="10" fill="url(#pgN)" stroke="#6b4f2a" stroke-width="1.2"/> <ellipse cx="46" cy="94" rx="5.5" ry="7" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="56" cy="94" rx="5.5" ry="7" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="65" cy="97" rx="4.5" ry="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="74" cy="97" rx="4.5" ry="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <rect x="37" y="107" width="10" height="6" rx="3" fill="#b89060" stroke="#6b4f2a" stroke-width="0.7"/> <path d="M38 104 Q60 100 82 104" fill="none" stroke="#b89060" stroke-width="1.2" opacity="0.5"/> </svg>`,
+      O: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter O"> <defs> <radialGradient id="pgO" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <path d="M60 50 Q90 48 92 80 Q92 118 60 128 Q28 118 28 80 Q28 48 60 50 Z" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1.2"/> <path d="M60 50 Q90 48 92 80 Q92 118 60 128 Q28 118 28 80 Q28 48 60 50 Z" fill="none" stroke="#c4a882" stroke-width="0.8" opacity="0.5"/> <ellipse cx="60" cy="88" rx="18" ry="26" fill="transparent" stroke="none"/> <ellipse cx="60" cy="88" rx="18" ry="26" fill="#141414" opacity="0.85"/> <circle cx="44" cy="52" r="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <circle cx="53" cy="52" r="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <circle cx="62" cy="52" r="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <circle cx="71" cy="52" r="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <circle cx="32" cy="78" r="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> </svg>`,
+      P: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter P"> <defs> <radialGradient id="pgP" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="52" width="44" height="44" rx="9" fill="url(#pgP)" stroke="#6b4f2a" stroke-width="1.2"/> <rect x="49" y="52" width="11" height="72" rx="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="54.5" cy="120.0" rx="3.2" ry="4.16" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <rect x="62" y="52" width="10" height="60" rx="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1" transform="rotate(15 67 52)"/> <circle cx="72" cy="108" r="4.5" fill="#f5c8a0" stroke="#6b4f2a" stroke-width="0.8"/> <rect x="36" y="55" width="16" height="9" rx="4" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.9" transform="rotate(35 44 59)"/> <ellipse cx="68" cy="54" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="76" cy="54" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> </svg>`,
+      Q: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter Q"> <defs> <radialGradient id="pgQ" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="50" width="44" height="44" rx="9" fill="url(#pgQ)" stroke="#6b4f2a" stroke-width="1.2"/> <rect x="50" y="52" width="11" height="70" rx="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="55.5" cy="118.0" rx="3.2" ry="4.16" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <rect x="62" y="56" width="10" height="60" rx="5" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="67.0" cy="112.0" rx="3" ry="3.9000000000000004" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <ellipse cx="68" cy="52" rx="4.5" ry="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="76" cy="52" rx="4.5" ry="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> </svg>`,
+      R: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter R"> <defs> <radialGradient id="pgR" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="98" width="44" height="44" rx="9" fill="url(#pgR)" stroke="#6b4f2a" stroke-width="1.2"/> <rect x="48" y="28" width="11" height="76" rx="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <rect x="55" y="30" width="11" height="74" rx="5.5" fill="#c4a882" stroke="#6b4f2a" stroke-width="1" transform="rotate(8 60 98)"/> <ellipse cx="53.0" cy="33.0" rx="3.2" ry="4.16" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <ellipse cx="62.0" cy="29.0" rx="3.2" ry="4.16" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <ellipse cx="69" cy="98" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="77" cy="98" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <rect x="36" y="104" width="14" height="24" rx="7" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> </svg>`,
+      S: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter S"> <defs> <radialGradient id="pgS" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="88" width="48" height="52" rx="10" fill="url(#pgS)" stroke="#6b4f2a" stroke-width="1.2"/> <ellipse cx="42" cy="88" rx="5.5" ry="6.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="51" cy="88" rx="5.5" ry="6.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="60" cy="88" rx="5.5" ry="6.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="69" cy="88" rx="5.5" ry="6.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <rect x="36" y="100" width="40" height="11" rx="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="40.0" cy="105.5" rx="3.5" ry="4.55" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <path d="M38 110 Q60 106 76 110" fill="none" stroke="#b89060" stroke-width="1" opacity="0.5"/> </svg>`,
+      T: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter T"> <defs> <radialGradient id="pgT" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="90" width="48" height="50" rx="10" fill="url(#pgT)" stroke="#6b4f2a" stroke-width="1.2"/> <ellipse cx="42" cy="90" rx="5.5" ry="6.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="51" cy="90" rx="5.5" ry="6.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="60" cy="90" rx="5.5" ry="6.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="69" cy="90" rx="5.5" ry="6.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <rect x="48" y="78" width="11" height="18" rx="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="53.5" cy="82.0" rx="3.2" ry="4.16" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <path d="M38 100 Q60 96 82 100" fill="none" stroke="#b89060" stroke-width="1" opacity="0.5"/> </svg>`,
+      U: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter U"> <defs> <radialGradient id="pgU" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="98" width="44" height="44" rx="9" fill="url(#pgU)" stroke="#6b4f2a" stroke-width="1.2"/> <rect x="47" y="22" width="11" height="82" rx="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="52.0" cy="28.0" rx="3.2" ry="4.16" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <circle cx="52.0" cy="98.0" r="3.5" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.5"/> <rect x="58" y="22" width="11" height="82" rx="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="63.0" cy="28.0" rx="3.2" ry="4.16" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <circle cx="63.0" cy="98.0" r="3.5" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.5"/> <ellipse cx="72" cy="98" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="80" cy="98" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <rect x="36" y="104" width="14" height="22" rx="7" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> </svg>`,
+      V: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter V"> <defs> <radialGradient id="pgV" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="98" width="44" height="44" rx="9" fill="url(#pgV)" stroke="#6b4f2a" stroke-width="1.2"/> <rect x="44" y="30" width="11" height="80" rx="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1" transform="rotate(-12 49 98)"/> <circle cx="41" cy="27" r="4.5" fill="#f5c8a0" stroke="#6b4f2a" stroke-width="0.8"/> <rect x="65" y="30" width="11" height="78" rx="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1" transform="rotate(12 70 98)"/> <circle cx="78" cy="27" r="4.5" fill="#f5c8a0" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="72" cy="98" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="80" cy="98" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <rect x="36" y="104" width="14" height="22" rx="7" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> </svg>`,
+      W: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter W"> <defs> <radialGradient id="pgW" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="34" y="100" width="52" height="42" rx="9" fill="url(#pgW)" stroke="#6b4f2a" stroke-width="1.2"/> <rect x="39" y="24" width="11" height="84" rx="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1" transform="rotate(-14 44 100)"/> <circle cx="23" cy="38" r="4.5" fill="#f5c8a0" stroke="#6b4f2a" stroke-width="0.8"/> <circle cx="44.0" cy="100.0" r="3.5" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.5"/> <rect x="55" y="24" width="11" height="84" rx="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1" transform="rotate(0 60 100)"/> <circle cx="60" cy="24" r="4.5" fill="#f5c8a0" stroke="#6b4f2a" stroke-width="0.8"/> <circle cx="60.0" cy="100.0" r="3.5" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.5"/> <rect x="71" y="24" width="11" height="84" rx="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1" transform="rotate(14 76 100)"/> <circle cx="97" cy="38" r="4.5" fill="#f5c8a0" stroke="#6b4f2a" stroke-width="0.8"/> <circle cx="76.0" cy="100.0" r="3.5" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.5"/> <ellipse cx="83" cy="100" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <rect x="34" y="106" width="14" height="22" rx="7" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> </svg>`,
+      X: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter X"> <defs> <radialGradient id="pgX" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="96" width="48" height="46" rx="10" fill="url(#pgX)" stroke="#6b4f2a" stroke-width="1.2"/> <rect x="49" y="58" width="11" height="44" rx="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <path d="M49 62 Q45 45 55 38 Q62 34 60 45 Q58 52 54 58" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <circle cx="55" cy="37" r="4.5" fill="#f5c8a0" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="59" cy="96" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="68" cy="96" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="77" cy="96" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <rect x="36" y="104" width="15" height="22" rx="7" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> </svg>`,
+      Y: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter Y"> <defs> <radialGradient id="pgY" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="96" width="48" height="46" rx="10" fill="url(#pgY)" stroke="#6b4f2a" stroke-width="1.2"/> <rect x="12" y="90" width="30" height="11" rx="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="16.0" cy="95.5" rx="3.5" ry="4.55" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <rect x="65" y="28" width="10" height="74" rx="5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="70.0" cy="33.0" rx="3" ry="3.9000000000000004" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <ellipse cx="42" cy="96" rx="5" ry="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="51" cy="96" rx="5" ry="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <ellipse cx="57" cy="96" rx="5" ry="6" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <circle cx="70.0" cy="96.0" r="3" fill="#c4a882" stroke="#6b4f2a" stroke-width="0.5"/> </svg>`,
+      Z: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 150" role="img" aria-label="ASL letter Z"> <defs> <radialGradient id="pgZ" cx="50%" cy="60%" r="50%"> <stop offset="0%" stop-color="#e8d5b7"/> <stop offset="100%" stop-color="#b89060"/> </radialGradient> </defs> <rect x="36" y="98" width="44" height="44" rx="9" fill="url(#pgZ)" stroke="#6b4f2a" stroke-width="1.2"/> <rect x="51" y="25" width="11" height="79" rx="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="1"/> <ellipse cx="56.5" cy="30.0" rx="3.2" ry="4.16" fill="#f5c8a0" stroke="#b89060" stroke-width="0.5"/> <ellipse cx="62" cy="98" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="70" cy="98" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <ellipse cx="78" cy="98" rx="4.5" ry="5.5" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.8"/> <rect x="36" y="106" width="14" height="20" rx="7" fill="#e8d5b7" stroke="#6b4f2a" stroke-width="0.9"/> <path d="M38 20 L72 20 L38 45 L72 45" fill="none" stroke="#c8f0a0" stroke-width="2" stroke-dasharray="3 2" marker-end="url(#arrowZ)"/> <defs><marker id="arrowZ" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto"><path d="M0,0 L0,6 L6,3 Z" fill="#c8f0a0"/></marker></defs> </svg>`,
+    };
+
+    const ASL_PHRASES = [
+      { phrase: 'Please', asl: 'Flat hand on chest, circular motion' },
+      { phrase: 'Thank you', asl: 'Flat hand on chin, moves outward toward other person' },
+      { phrase: 'Sorry', asl: 'Closed fist on chest, circular motion' },
+      { phrase: 'I love you', asl: 'Thumb+index+pinky extended simultaneously (ILY hand)' },
+      { phrase: 'Help me', asl: 'Fist on flat palm, both rise upward together' },
+      { phrase: 'Good', asl: 'Flat hand from chin forward, landing on other flat hand' },
+      { phrase: 'Bad', asl: 'Flat hand on mouth, twists down and outward' },
+      { phrase: 'More', asl: 'Both hands flat, fingertips touch repeatedly' },
+      { phrase: 'Finished', asl: 'Both 5-hands flip over twice from wrists' },
+      { phrase: 'Wait', asl: 'Both hands open, wiggle fingers with palms facing down' },
+      { phrase: 'Understand', asl: 'Index finger at temple flicks up from bent position' },
+      { phrase: 'Repeat', asl: 'Curved dominant hand taps back of non-dominant twice' },
+    ];
+
+    const ASL_GREETINGS = [
+      { phrase: 'Hello', asl: 'Flat hand touches forehead then moves outward' },
+      { phrase: 'Goodbye', asl: 'Open hand waves side to side' },
+      { phrase: 'Good morning', asl: 'Sign GOOD then MORNING (bent arm rises like the sun)' },
+      { phrase: 'Good night', asl: 'Sign GOOD then NIGHT (bent hand arcs downward over wrist)' },
+      { phrase: 'How are you?', asl: 'Bent hands tap chest twice, then point to person' },
+      { phrase: 'My name is…', asl: 'Point to self, then tap middle fingers of both H-hands together' },
+      { phrase: 'Nice to meet you', asl: 'NICE then MEET (index fingers rise and touch)' },
+      { phrase: 'See you later', asl: 'V-hand at eye then LATER (L-hand rotates forward)' },
+      { phrase: 'Welcome', asl: 'Open hand sweeps inward toward body' },
+      { phrase: `You're welcome', asl: 'Flat hand at chin moves outward, slight bow` },
+    ];
+
+    const ASL_EMOTIONS = [
+      { phrase: 'Happy', asl: 'Flat hand brushes upward on chest twice' },
+      { phrase: 'Sad', asl: 'Both open hands drop down face from eyes' },
+      { phrase: 'Angry', asl: 'Claw hand at face, fingers tense and pull down' },
+      { phrase: 'Surprised', asl: 'Both index fingers pop out from closed fists at cheeks' },
+      { phrase: 'Tired', asl: 'Both bent hands at chest fall and rotate outward' },
+      { phrase: 'Excited', asl: 'Both open hands alternately brush upward on chest' },
+      { phrase: 'Scared', asl: 'Both fists open quickly in front of chest' },
+      { phrase: 'Confused', asl: 'Index finger circles at temple then opens to 5-hand' },
+      { phrase: 'Bored', asl: 'Index finger at side of nose twists outward' },
+      { phrase: 'Proud', asl: 'Thumb moves up chest from waist' },
+      { phrase: 'Nervous', asl: 'Both open hands shake slightly in front of body' },
+      { phrase: 'Comfortable', asl: 'One hand strokes the back of the other' },
+    ];
+
+    const ASL_EMERGENCY = [
+      { phrase: 'Help!', asl: 'Fist on flat palm — both shoot upward urgently' },
+      { phrase: 'Stop!', asl: 'Flat hand chops sharply onto open palm' },
+      { phrase: 'Emergency', asl: 'E-hand shakes rapidly side to side' },
+      { phrase: 'Call police', asl: 'C-hand at ear then POLICE (P-hand taps chest badge area)' },
+      { phrase: 'I need a doctor', asl: 'Point to self, NEED, then D-hand taps wrist (pulse)' },
+      { phrase: 'Pain / Hurt', asl: 'Both index fingers point toward each other and twist inward' },
+      { phrase: 'Fire', asl: 'Both hands with fingers fluttering upward like flames' },
+      { phrase: 'Danger', asl: 'A-hand brushes upward from inside of opposite arm' },
+      { phrase: 'Lost', asl: 'Both open V-hands drop and close' },
+      { phrase: 'Sick', asl: 'Middle finger of each hand touches forehead and stomach' },
+    ];
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  HIGH-ACCURACY LANDMARK CLASSIFIER
+    //  Uses normalized joint angles + distances for invariance to hand size/distance
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    function norm(lm, i) {
+      return { x: lm[i].x, y: lm[i].y, z: lm[i].z || 0 };
+    }
+
+    function dist(a, b) {
+      return Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2);
+    }
+
+    function dot3d(v1, v2) {
+      return v1.x * v2.x + v1.y * v2.y + v1.z * v2.z;
+    }
+
+    function sub(a, b) { return { x: a.x - b.x, y: a.y - b.y, z: (a.z || 0) - (b.z || 0) }; }
+
+    function magnitude(v) { return Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
+
+    function angle(a, b, c) {
+      const v1 = sub(a, b);
+      const v2 = sub(c, b);
+      const m1 = magnitude(v1), m2 = magnitude(v2);
+      if (m1 === 0 || m2 === 0) return 0;
+      const cosA = dot3d(v1, v2) / (m1 * m2);
+      return Math.acos(Math.max(-1, Math.min(1, cosA))) * 180 / Math.PI;
+    }
+
+    function getFingerAngles(lm) {
+      // Knuckle-to-tip angles for each finger
+      // Each finger: MCP(base), PIP(mid), DIP(near tip), TIP
+      const fingers = {
+        thumb: [0, 1, 2, 3, 4],
+        index: [0, 5, 6, 7, 8],
+        middle: [0, 9, 10, 11, 12],
+        ring: [0, 13, 14, 15, 16],
+        pinky: [0, 17, 18, 19, 20]
+      };
+
+      const result = {};
+      for (const [name, idx] of Object.entries(fingers)) {
+        const a = norm(lm, idx[0]);
+        const b = norm(lm, idx[1]);
+        const c = norm(lm, idx[2]);
+        const d = norm(lm, idx[3]);
+        const e = name !== 'thumb' ? norm(lm, idx[4]) : null;
+
+        result[name] = {
+          pip: angle(a, b, c),     // base-to-knuckle angle
+          dip: angle(b, c, d),     // knuckle-to-middle angle
+          tip: e ? angle(c, d, e) : 180,  // middle-to-tip
+          extended: false,
+          curled: false
+        };
+
+        // Extended = finger is relatively straight (large angles at all joints)
+        result[name].extended = result[name].pip > 145 && result[name].dip > 145;
+        result[name].curled = result[name].pip < 100 || result[name].dip < 100;
+      }
+
+      // For thumb, use different heuristic (direction relative to palm)
+      const thumbTip = norm(lm, 4);
+      const thumbBase = norm(lm, 2);
+      const indexMCP = norm(lm, 5);
+      const wrist = norm(lm, 0);
+      result.thumb.extended = dist(thumbTip, indexMCP) > dist(thumbBase, indexMCP) * 0.9;
+      result.thumb.abducted = dist(thumbTip, wrist) > dist(thumbBase, wrist) * 1.2;
+
+      return result;
+    }
+
+    function getTipPositions(lm) {
+      const wrist = norm(lm, 0);
+      const middleMCP = norm(lm, 9);
+      const scale = dist(wrist, middleMCP) || 0.15;
+
+      const normalize = (i) => {
+        const p = norm(lm, i);
+        return { x: (p.x - wrist.x) / scale, y: (p.y - wrist.y) / scale, z: (p.z || 0) / scale };
+      };
+
+      return {
+        thumb: normalize(4),
+        index: normalize(8),
+        middle: normalize(12),
+        ring: normalize(16),
+        pinky: normalize(20),
+        indexMCP: normalize(5),
+        middleMCP: normalize(9),
+        ringMCP: normalize(13),
+        pinkyMCP: normalize(17),
+        thumbIP: normalize(3)
+      };
+    }
+
+    function tipDist(a, b) {
+      return Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2);
+    }
+
+    // ── MAIN CLASSIFIER ── returns [{letter, score}] sorted desc
+    function classifyASL(lm) {
+      const fa = getFingerAngles(lm);
+      const tp = getTipPositions(lm);
+      const scores = [];
+
+      const T = fa.thumb, I = fa.index, M = fa.middle, R = fa.ring, P = fa.pinky;
+      const thumbTip = tp.thumb, indexTip = tp.index, middleTip = tp.middle;
+      const ringTip = tp.ring, pinkyTip = tp.pinky;
+
+      // Helper
+      const near = (a, b, thresh = 0.35) => tipDist(a, b) < thresh;
+      const up = (tip) => tip.y < -0.3;
+      const down = (tip) => tip.y > 0.3;
+      // Check if finger is pointing more horizontally than vertically
+      const horizontal = (tip, mcp) => Math.abs(tip.x - mcp.x) > Math.abs(tip.y - mcp.y);
+      const vertical = (tip, mcp) => Math.abs(tip.y - mcp.y) > Math.abs(tip.x - mcp.x);
+
+      // A — closed fist, thumb to side (thumb NOT over fingers)
+      {
+        let s = 0;
+        if (I.curled) s += 22; if (M.curled) s += 22; if (R.curled) s += 22; if (P.curled) s += 22;
+        // Thumb should be to the side, not over the fingers
+        if (T.abducted) s += 12;
+        // Thumb tip should be roughly at index MCP level, not over curled fingers
+        if (thumbTip.y > tp.indexMCP.y - 0.2 && thumbTip.y < tp.indexMCP.y + 0.3) s += 10;
+        // Penalize if thumb is over the front of the fist (that's S)
+        if (near(thumbTip, tp.middleMCP, 0.3)) s -= 20;
+        scores.push({ letter: 'A', score: Math.max(0, s) });
+      }
+
+      // B — 4 fingers up, thumb across palm
+      {
+        let s = 0;
+        if (I.extended) s += 18; if (M.extended) s += 18; if (R.extended) s += 18; if (P.extended) s += 18;
+        if (!T.extended) s += 12;
+        // All 4 should be up (vertical)
+        if (up(indexTip) && up(middleTip) && up(ringTip) && up(pinkyTip)) s += 16;
+        scores.push({ letter: 'B', score: s });
+      }
+
+      // C — curved hand (fingers partially bent, not extended, not fully curled)
+      {
+        let s = 0;
+        const curviness = [I, M, R, P].filter(f => !f.extended && !f.curled).length;
+        s += curviness * 20;
+        if (T.abducted) s += 12;
+        // Fingers should be somewhat spread in a C arc
+        const thumbIndexDist = tipDist(thumbTip, indexTip);
+        if (thumbIndexDist > 0.3 && thumbIndexDist < 1.0) s += 8;
+        scores.push({ letter: 'C', score: s });
+      }
+
+      // D — index up, others curl to touch thumb (index VERTICAL)
+      {
+        let s = 0;
+        if (I.extended && up(indexTip)) s += 30;
+        if (M.curled) s += 15; if (R.curled) s += 15; if (P.curled) s += 15;
+        // Thumb should touch or be near middle finger tip (forming circle)
+        if (near(thumbTip, middleTip, 0.45)) s += 15;
+        // Must be vertical orientation
+        if (vertical(indexTip, tp.indexMCP)) s += 10;
+        scores.push({ letter: 'D', score: s });
+      }
+
+      // E — all fingers bent downward, thumb under
+      {
+        let s = 0;
+        const bent = [I, M, R, P].filter(f => f.pip < 130).length;
+        s += bent * 20;
+        if (!T.abducted) s += 12;
+        // Tips should be pointing down/curled, not just folded
+        if (down(indexTip) || indexTip.y > 0) s += 8;
+        scores.push({ letter: 'E', score: s });
+      }
+
+      // F — index+thumb circle, 3 fingers up
+      {
+        let s = 0;
+        if (near(thumbTip, indexTip, 0.35)) s += 40;
+        if (M.extended) s += 15; if (R.extended) s += 15; if (P.extended) s += 15;
+        // Other 3 should be up
+        if (up(middleTip) && up(ringTip) && up(pinkyTip)) s += 15;
+        scores.push({ letter: 'F', score: s });
+      }
+
+      // G — index+thumb point SIDEWAYS (horizontal orientation is key)
+      {
+        let s = 0;
+        if (I.extended) s += 25;
+        if (T.abducted) s += 20;
+        if (M.curled && R.curled && P.curled) s += 25;
+        // KEY: index must be pointing horizontally, not vertically
+        if (horizontal(indexTip, tp.indexMCP)) s += 30;
+        // Penalize if index is pointing up (that's D or L)
+        if (up(indexTip)) s -= 15;
+        scores.push({ letter: 'G', score: Math.max(0, s) });
+      }
+
+      // H — index+middle SIDEWAYS together (horizontal orientation)
+      {
+        let s = 0;
+        if (I.extended && M.extended) s += 35;
+        if (!R.extended && !P.extended) s += 20;
+        if (!T.abducted) s += 10;
+        if (near(indexTip, middleTip, 0.4)) s += 15;
+        // KEY: fingers must be horizontal
+        if (horizontal(indexTip, tp.indexMCP) && horizontal(middleTip, tp.middleMCP)) s += 20;
+        // Penalize if fingers point up (that's U)
+        if (up(indexTip) && up(middleTip)) s -= 15;
+        scores.push({ letter: 'H', score: Math.max(0, s) });
+      }
+
+      // I — pinky up only
+      {
+        let s = 0;
+        if (P.extended && up(pinkyTip)) s += 45;
+        if (!I.extended) s += 18; if (!M.extended) s += 18; if (!R.extended) s += 12;
+        if (I.curled && M.curled && R.curled) s += 7;
+        scores.push({ letter: 'I', score: s });
+      }
+
+      // K — index+middle up, thumb between them (V + thumb)
+      {
+        let s = 0;
+        if (I.extended && M.extended) s += 30;
+        if (T.abducted) s += 20;
+        if (!R.extended && !P.extended) s += 15;
+        // Thumb tip between index and middle
+        const midOfIM = { x: (indexTip.x + middleTip.x) / 2, y: (indexTip.y + middleTip.y) / 2, z: (indexTip.z + middleTip.z) / 2 };
+        if (near(thumbTip, midOfIM, 0.55)) s += 20;
+        // Must be vertical
+        if (up(indexTip) && up(middleTip)) s += 15;
+        scores.push({ letter: 'K', score: s });
+      }
+
+      // L — L-shape: index up, thumb out perpendicular
+      {
+        let s = 0;
+        if (I.extended && up(indexTip)) s += 30;
+        if (T.abducted) s += 25;
+        if (!M.extended && !R.extended && !P.extended) s += 20;
+        // KEY: thumb should extend outward/sideways (perpendicular to index)
+        const thumbHoriz = Math.abs(thumbTip.x - tp.thumbIP.x) > 0.15;
+        if (thumbHoriz) s += 15;
+        // Index must be vertical
+        if (vertical(indexTip, tp.indexMCP)) s += 10;
+        scores.push({ letter: 'L', score: s });
+      }
+
+      // M — 3 fingers over thumb (all curled, thumb tucked under 3 fingers)
+      {
+        let s = 0;
+        if (!I.extended && !M.extended && !R.extended) s += 50;
+        if (P.curled) s += 15;
+        if (!T.abducted) s += 15;
+        // Thumb should be tucked, near palm
+        if (near(thumbTip, tp.ringMCP, 0.5)) s += 10;
+        // Distinguish from A/S: thumb tip below index knuckles
+        if (thumbTip.y > tp.indexMCP.y) s += 10;
+        scores.push({ letter: 'M', score: s });
+      }
+
+      // N — 2 fingers over thumb
+      {
+        let s = 0;
+        if (!I.extended && !M.extended) s += 40;
+        if (R.curled && P.curled) s += 25;
+        if (!T.abducted) s += 15;
+        // Thumb pokes out between middle and ring
+        if (near(thumbTip, tp.ringMCP, 0.5)) s += 10;
+        if (thumbTip.y > tp.indexMCP.y) s += 10;
+        scores.push({ letter: 'N', score: s });
+      }
+
+      // O — O shape (all fingers curve to meet thumb)
+      {
+        let s = 0;
+        const allNear = near(thumbTip, indexTip, 0.5) && near(indexTip, middleTip, 0.5);
+        if (allNear) s += 50;
+        if (!I.extended && !M.extended && !R.extended) s += 25;
+        // All tips should be clustered together
+        const allTipsClose = near(middleTip, ringTip, 0.4) && near(ringTip, pinkyTip, 0.4);
+        if (allTipsClose) s += 15;
+        // Penalize if tips are too far from thumb (that's E or C)
+        if (!near(thumbTip, indexTip, 0.6)) s -= 10;
+        scores.push({ letter: 'O', score: Math.max(0, s) });
+      }
+
+      // R — index+middle crossed
+      {
+        let s = 0;
+        if (I.extended && M.extended) s += 30;
+        // Crossed: middle finger x crosses over index finger x
+        const xDiff = Math.abs(indexTip.x - middleTip.x);
+        if (xDiff < 0.15) s += 35;
+        if (!R.extended && !P.extended) s += 20;
+        // Must be vertical
+        if (up(indexTip) && up(middleTip)) s += 15;
+        scores.push({ letter: 'R', score: s });
+      }
+
+      // S — fist, thumb OVER fingers (thumb crosses front of curled fingers)
+      {
+        let s = 0;
+        if (I.curled && M.curled && R.curled && P.curled) s += 55;
+        // Thumb should be over the front of the fist, near middle knuckles
+        if (near(thumbTip, tp.middleMCP, 0.4)) s += 25;
+        if (!T.abducted) s += 10;
+        // Penalize if thumb is to the side (that's A)
+        if (thumbTip.y < tp.indexMCP.y - 0.2) s += 10;
+        scores.push({ letter: 'S', score: s });
+      }
+
+      // T — thumb between index and middle knuckle
+      {
+        let s = 0;
+        if (!I.extended && !M.extended && !R.extended && !P.extended) s += 40;
+        if (T.abducted) s += 20;
+        // thumb tip near base of index finger, poking between index and middle
+        if (near(thumbTip, tp.indexMCP, 0.45)) s += 25;
+        // Thumb should be between the first two fingers specifically
+        const betweenIM = thumbTip.x > Math.min(tp.indexMCP.x, tp.middleMCP.x) - 0.1 &&
+                          thumbTip.x < Math.max(tp.indexMCP.x, tp.middleMCP.x) + 0.1;
+        if (betweenIM) s += 15;
+        scores.push({ letter: 'T', score: s });
+      }
+
+      // U — index+middle together pointing UP (vertical, close together)
+      {
+        let s = 0;
+        if (I.extended && M.extended) s += 30;
+        if (near(indexTip, middleTip, 0.3)) s += 25;
+        if (!R.extended && !P.extended) s += 15;
+        // KEY: must be pointing UP (vertical)
+        if (up(indexTip) && up(middleTip)) s += 20;
+        if (vertical(indexTip, tp.indexMCP)) s += 10;
+        scores.push({ letter: 'U', score: s });
+      }
+
+      // V — index+middle spread apart pointing UP
+      {
+        let s = 0;
+        if (I.extended && M.extended) s += 30;
+        const spread = tipDist(indexTip, middleTip);
+        if (spread > 0.35) s += 30;
+        if (!R.extended && !P.extended) s += 15;
+        // KEY: must be pointing UP
+        if (up(indexTip) && up(middleTip)) s += 15;
+        // Penalize if horizontal (that's H)
+        if (horizontal(indexTip, tp.indexMCP)) s -= 10;
+        scores.push({ letter: 'V', score: Math.max(0, s) });
+      }
+
+      // W — 3 fingers up spread
+      {
+        let s = 0;
+        if (I.extended && M.extended && R.extended) s += 50;
+        if (!P.extended) s += 15;
+        const spreadIM = tipDist(indexTip, middleTip);
+        const spreadMR = tipDist(middleTip, ringTip);
+        if (spreadIM > 0.25 && spreadMR > 0.25) s += 20;
+        // Must be vertical
+        if (up(indexTip) && up(middleTip) && up(ringTip)) s += 15;
+        scores.push({ letter: 'W', score: s });
+      }
+
+      // X — index hooked/bent
+      {
+        let s = 0;
+        if (!I.extended && fa.index.pip > 110 && fa.index.pip < 160) s += 45;
+        if (!M.extended && !R.extended && !P.extended) s += 25;
+        if (!T.extended) s += 15;
+        // Index should be partially up but bent (hook shape)
+        if (indexTip.y < tp.indexMCP.y) s += 15;
+        scores.push({ letter: 'X', score: s });
+      }
+
+      // Y — thumb+pinky out, others curled
+      {
+        let s = 0;
+        if (P.extended && T.abducted) s += 45;
+        if (!I.extended && !M.extended && !R.extended) s += 35;
+        // Thumb and pinky should extend in opposite directions
+        const thumbPinkySpread = tipDist(thumbTip, pinkyTip);
+        if (thumbPinkySpread > 0.8) s += 20;
+        scores.push({ letter: 'Y', score: s });
+      }
+
+      // Normalize all scores to 0-100
+      const maxScore = Math.max(...scores.map(s => s.score), 1);
+      return scores
+        .map(s => ({ letter: s.letter, score: Math.round((s.score / maxScore) * 100) }))
+        .sort((a, b) => b.score - a.score);
+    }
+
+    // Debounce: require sign held N frames before committing
+    const HOLD_FRAMES = 10;
+
+    // Separate hold state for detect vs practice panels
+    let detectHold = { buffer: [], letter: '', count: 0 };
+    let practiceHold = { buffer: [], letter: '', count: 0 };
+
+    function processPredictions(ranked, context = 'detect') {
+      const hold = context === 'practice' ? practiceHold : detectHold;
+      const top = ranked[0];
+      if (!top || top.score < 35) {
+        hold.buffer = []; hold.letter = ''; hold.count = 0;
+        return null;
+      }
+
+      if (top.letter === hold.letter) {
+        hold.count++;
+      } else {
+        hold.letter = top.letter;
+        hold.count = 1;
+      }
+
+      hold.buffer.push(top.letter);
+      if (hold.buffer.length > HOLD_FRAMES * 2) hold.buffer.shift();
+
+      return { letter: top.letter, score: top.score, stable: hold.count >= HOLD_FRAMES };
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  HAND DRAWING
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    const CONNECTIONS = [
+      [0, 1], [1, 2], [2, 3], [3, 4],       // thumb
+      [0, 5], [5, 6], [6, 7], [7, 8],       // index
+      [0, 9], [9, 10], [10, 11], [11, 12],  // middle
+      [0, 13], [13, 14], [14, 15], [15, 16],// ring
+      [0, 17], [17, 18], [18, 19], [19, 20],// pinky
+      [5, 9], [9, 13], [13, 17]           // palm
+    ];
+
+    function drawHand(ctx, lm, w, h, color = '#c8f0a0') {
+      ctx.save();
+      // Draw connections
+      for (const [a, b] of CONNECTIONS) {
+        const pa = lm[a], pb = lm[b];
+        ctx.beginPath();
+        ctx.moveTo(pa.x * w, pa.y * h);
+        ctx.lineTo(pb.x * w, pb.y * h);
+        ctx.strokeStyle = color + '99';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      // Draw landmarks
+      lm.forEach((p, i) => {
+        ctx.beginPath();
+        ctx.arc(p.x * w, p.y * h, i === 0 ? 6 : (i % 4 === 0 ? 5 : 3), 0, Math.PI * 2);
+        ctx.fillStyle = i % 4 === 0 ? color : (i === 0 ? '#fff' : color + 'cc');
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  MEDIAPIPE SETUP
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    async function initHands(videoEl, canvasEl, onResults) {
+      const h = new Hands({
+        locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
+      });
+
+      h.setOptions({
+        maxNumHands: 1,
+        modelComplexity: 1,       // 0=fast 1=accurate — using accurate
+        minDetectionConfidence: 0.75,
+        minTrackingConfidence: 0.65,
+        selfieMode: false
+      });
+
+      h.onResults((results) => {
+        const ctx = canvasEl.getContext('2d');
+        canvasEl.width = canvasEl.offsetWidth;
+        canvasEl.height = canvasEl.offsetHeight;
+        ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+
+        if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+          const lm = results.multiHandLandmarks[0];
+          drawHand(ctx, lm, canvasEl.width, canvasEl.height);
+          onResults(lm);
+        } else {
+          onResults(null);
+        }
+      });
+
+      const cam = new Camera(videoEl, {
+        onFrame: async () => { await h.send({ image: videoEl }); },
+        width: 640, height: 480,
+        facingMode: 'user'
+      });
+
+      await cam.start();
+      return { hands: h, cam };
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  DETECT PANEL
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    let detectInitialized = false;
+    let lastCommittedLetter = '';
+    let lastCommitTime = 0;
+    const MIN_COMMIT_GAP = 1200; // ms between commits to avoid repeats
+
+    function buildSignRefStrip() {
+      const strip = document.getElementById('signRefStrip');
+      if (!strip) return;
+      strip.innerHTML = Object.keys(ASL_ALPHA).map(letter => `
+    <div class="sign-ref-item" id="ref_${letter}" onclick="highlightRef('${letter}')">
+      <div style="width:52px;height:60px;border-radius:6px;overflow:hidden;border:1px solid var(--border);background:var(--bg)">
+        ${getSignSVG(letter)}
+      </div>
+      <span>${letter}</span>
+    </div>
+  `).join('');
+    }
+
+    function highlightRef(letter) {
+      document.querySelectorAll('.sign-ref-item').forEach(el => el.classList.remove('active'));
+      const el = document.getElementById('ref_' + letter);
+      if (el) { el.classList.add('active'); el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }); }
+      // Show tooltip with full image
+      speechSynthesis.speak(new SpeechSynthesisUtterance(letter));
+    }
+
+    async function initDetect() {
+      if (detectInitialized) return;
+      detectInitialized = true;
+
+      document.getElementById('detectStatusText').textContent = 'loading model…';
+
+      try {
+        const result = await initHands(
+          document.getElementById('video'),
+          document.getElementById('canvas'),
+          (lm) => {
+            // FPS counter
+            frameCount++;
+            const now = Date.now();
+            if (now - lastFpsTime > 1000) {
+              document.getElementById('fpsDisplay').textContent = frameCount + ' fps';
+              frameCount = 0; lastFpsTime = now;
+            }
+
+            if (!lm) {
+              document.getElementById('detChar').textContent = '—';
+              document.getElementById('detHint').textContent = 'no hand detected';
+              document.getElementById('confBar').style.width = '0%';
+              document.getElementById('candidatesWrap').innerHTML = '';
+              return;
+            }
+
+            const ranked = classifyASL(lm);
+            const result = processPredictions(ranked, 'detect');
+
+            if (!result) return;
+
+            const { letter, score, stable } = result;
+
+            // Update UI
+            document.getElementById('detChar').textContent = letter;
+            const detImg = document.getElementById('detHandImg');
+            if (detImg) { const svgStr = getSignSVG(letter); detImg.innerHTML = svgStr || ''; }
+            document.getElementById('detConf').textContent = `confidence ${score}%`;
+            document.getElementById('confBar').style.width = score + '%';
+            document.getElementById('confBar').style.background = score > 75 ? 'var(--accent)' : score > 50 ? 'var(--amber)' : 'var(--red)';
+
+            // Top 3 candidates
+            const topN = ranked.slice(0, 3);
+            document.getElementById('candidatesWrap').innerHTML = topN.map((c, i) =>
+              `<div class="cand-chip ${i === 0 ? 'top' : ''}">
+            ${c.letter} <span class="cand-score">${c.score}%</span>
+          </div>`
+            ).join('');
+
+            // Landmark debug dots
+            document.getElementById('landmarkDebug').innerHTML =
+              Array(21).fill(0).map((_, i) =>
+                `<div class="lm-dot" style="opacity:${0.3 + (lm[i].z || 0) * 0.7}"></div>`
+              ).join('');
+
+            // Commit to transcript if stable + gap requirement met
+            if (stable && score >= 65) {
+              const now2 = Date.now();
+              const sameAsLast = letter === lastCommittedLetter;
+              const gapOk = now2 - lastCommitTime > (sameAsLast ? MIN_COMMIT_GAP * 2 : MIN_COMMIT_GAP);
+
+              if (gapOk) {
+                lastCommittedLetter = letter;
+                lastCommitTime = now2;
+                transcript += letter;
+                updateTranscriptUI();
+                document.getElementById('detHint').textContent = `✓ committed "${letter}"`;
+                highlightRef(letter);
+                // Subtle TTS for each letter
+                const u = new SpeechSynthesisUtterance(letter);
+                u.volume = 0.4; u.rate = 1.3;
+                speechSynthesis.speak(u);
+              } else {
+                document.getElementById('detHint').textContent =
+                  `hold steady… ${Math.max(0, Math.round((MIN_COMMIT_GAP - (now2 - lastCommitTime)) / 100))}`;
+              }
+            } else if (stable) {
+              document.getElementById('detHint').textContent = `low confidence — adjust hand`;
+            } else {
+              document.getElementById('detHint').textContent = `hold sign for ${HOLD_FRAMES} frames…`;
+            }
+          }
+        );
+
+        cam1 = result.cam;
+        document.getElementById('detectStatusText').textContent = 'model ready · detecting…';
+        document.getElementById('detectDot').classList.remove('loading');
+        document.getElementById('detectDot').classList.add('ready');
+        document.getElementById('mpStatus').textContent = '● MediaPipe';
+        document.getElementById('mpStatusText').textContent = 'model loaded';
+        buildSignRefStrip();
+
+      } catch (e) {
+        document.getElementById('detectStatusText').textContent = 'camera error — check permissions';
+        console.error(e);
+      }
+    }
+
+    function updateTranscriptUI() {
+      const el = document.getElementById('transcriptText');
+      el.innerHTML = transcript ? transcript : '<span class="transcript-placeholder">Your signs will appear here…</span>';
+    }
+
+    function clearTranscript() {
+      transcript = '';
+      updateTranscriptUI();
+      lastCommittedLetter = '';
+    }
+
+    function speakTranscript() {
+      if (!transcript) return;
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(transcript);
+      u.rate = 0.9; u.pitch = 1;
+      speechSynthesis.speak(u);
+    }
+
+    function copyTranscript() {
+      navigator.clipboard.writeText(transcript);
+    }
+
+    function addSpaceToTranscript() {
+      transcript += ' ';
+      updateTranscriptUI();
+    }
+
+    function backspaceTranscript() {
+      transcript = transcript.slice(0, -1);
+      updateTranscriptUI();
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  TEXT → SIGN
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    const SIGN_DISPLAY_DURATION = 800; // ms per letter
+
+    function setPhrase(el) {
+      document.getElementById('translateInput').value = el.textContent;
+    }
+
+    function startTranslation() {
+      const input = document.getElementById('translateInput').value.trim().toUpperCase();
+      if (!input) return;
+
+      stopTranslation();
+      translationWords = input.replace(/[^A-Z\s]/g, '').split('');
+      translationIndex = 0;
+      translationPlaying = true;
+
+      // Build queue UI
+      const queueEl = document.getElementById('signQueue');
+      queueEl.innerHTML = translationWords.map((c, i) =>
+        c === ' ' ? `<div class="sign-chip" id="sc${i}">·</div>` :
+          `<div class="sign-chip" id="sc${i}">${c}</div>`
+      ).join('');
+
+      document.getElementById('playPauseBtn').style.display = 'inline-flex';
+      document.getElementById('stopBtn').style.display = 'inline-flex';
+
+      // TTS
+      speechSynthesis.cancel();
+      const raw = document.getElementById('translateInput').value.trim();
+      document.getElementById('ttsStatus').style.display = 'flex';
+      const u = new SpeechSynthesisUtterance(raw);
+      u.rate = 0.85;
+      u.onstart = () => document.getElementById('ttsStatusText').textContent = 'speaking…';
+      u.onend = () => {
+        document.getElementById('ttsStatus').style.display = 'none';
+      };
+      speechSynthesis.speak(u);
+
+      playNextSign();
+    }
+
+    function playNextSign() {
+      if (!translationPlaying || translationIndex >= translationWords.length) {
+        stopTranslation();
+        return;
+      }
+
+      // Deactivate prev chip
+      document.querySelectorAll('.sign-chip').forEach(c => c.classList.remove('active'));
+      const chip = document.getElementById('sc' + translationIndex);
+      if (chip) chip.classList.add('active');
+
+      const char = translationWords[translationIndex];
+      translationIndex++;
+
+      showSignForChar(char);
+
+      translationTimer = setTimeout(playNextSign, char === ' ' ? 300 : SIGN_DISPLAY_DURATION);
+    }
+
+    function showSignForChar(char) {
+      const display = document.getElementById('signDisplay');
+      const info = ASL_ALPHA[char];
+      const svgStr = getSignSVG(char);
+
+      if (char === ' ') {
+        display.innerHTML = `<div style="color:var(--text3);font-size:0.82rem;font-family:'DM Mono',monospace;letter-spacing:0.06em;padding:2rem">— word break —</div>`;
+        return;
+      }
+
+      // Clean non-overlapping layout
+      display.innerHTML = `
+    <div class="sign-display-inner">
+      <div class="sign-display-img">${svgStr || ''}</div>
+      <div class="sign-display-info">
+        <div class="sign-letter" style="font-size:5rem;line-height:1;margin-bottom:0.5rem">${char}</div>
+        <div class="sign-word" style="margin-bottom:0.75rem">${info ? info.desc.toUpperCase() : 'FINGERSPELL'}</div>
+        ${info ? `<div style="font-size:0.82rem;color:var(--text2);line-height:1.7;max-width:280px">${info.hint}</div>` : ''}
+        <button onclick="speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance('${char}'),{rate:0.8}))" class="btn btn-sm" style="margin-top:1rem">🔊 Hear</button>
+      </div>
+    </div>
+  `;
+    }
+
+    function togglePlayback() {
+      if (translationPlaying) {
+        clearTimeout(translationTimer);
+        translationPlaying = false;
+        document.getElementById('playPauseBtn').textContent = '▶ Resume';
+      } else {
+        translationPlaying = true;
+        document.getElementById('playPauseBtn').textContent = '⏸ Pause';
+        playNextSign();
+      }
+    }
+
+    function stopTranslation() {
+      clearTimeout(translationTimer);
+      translationPlaying = false;
+      translationIndex = 0;
+      document.querySelectorAll('.sign-chip').forEach(c => c.classList.remove('active'));
+      document.getElementById('playPauseBtn').style.display = 'none';
+      document.getElementById('stopBtn').style.display = 'none';
+    }
+
+    // Voice input — stops after speech is recognized, only restarts on button press
+    let voiceRecog = null;
+    let voiceRecording = false;
+
+    function startVoiceInput() {
+      const btn = document.getElementById('voiceInputBtn');
+
+      // If already recording, stop it
+      if (voiceRecording && voiceRecog) {
+        voiceRecog.stop();
+        voiceRecording = false;
+        btn.classList.remove('listening');
+        return;
+      }
+
+      if (!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) {
+        alert('Speech recognition not supported in this browser.');
+        return;
+      }
+
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      voiceRecog = new SR();
+      voiceRecog.continuous = false;
+      voiceRecog.lang = 'en-US';
+      voiceRecog.interimResults = true;
+
+      btn.classList.add('listening');
+      voiceRecording = true;
+
+      voiceRecog.onresult = (e) => {
+        const result = e.results[0];
+        document.getElementById('translateInput').value = result[0].transcript;
+        // When result is final, stop recording
+        if (result.isFinal) {
+          voiceRecog.stop();
+          voiceRecording = false;
+          btn.classList.remove('listening');
+        }
+      };
+      voiceRecog.onerror = () => {
+        voiceRecording = false;
+        btn.classList.remove('listening');
+      };
+      voiceRecog.onend = () => {
+        voiceRecording = false;
+        btn.classList.remove('listening');
+      };
+      voiceRecog.start();
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  LEARN PANEL
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    let learnedSet = new Set(JSON.parse(localStorage.getItem('hs_learned') || '[]'));
+
+    function buildLearnPanel() {
+      // ── Alphabet grid ──
+      const alphaGrid = document.getElementById('alphaGrid');
+      if (alphaGrid) {
+        alphaGrid.innerHTML = Object.entries(ASL_ALPHA).map(([letter, info]) => `
+      <div class="letter-card ${learnedSet.has(letter) ? 'learned' : ''}" onclick="openLetterModal('${letter}')">
+        <div class="learned-tick" aria-label="learned">✓</div>
+        <div class="letter-card-img">${getSignSVG(letter)}</div>
+        <div class="letter-glyph" style="font-size:1.3rem;margin-bottom:2px;font-family:'DM Serif Display',serif">${letter}</div>
+        <div class="letter-hand" style="font-size:0.62rem;color:var(--text2);line-height:1.3">${info.desc}</div>
+      </div>
+    `).join('');
+      }
+
+      // ── Numbers grid ──
+      const numbersGrid = document.getElementById('numbersGrid');
+      if (numbersGrid) {
+        numbersGrid.innerHTML = Object.entries(ASL_NUMBERS).map(([num, desc]) => `
+      <div class="letter-card" onclick="speakNum('${num}')">
+        <div class="letter-glyph" style="font-family:'DM Serif Display',serif;font-size:2rem">${num}</div>
+        <div class="letter-hand" style="font-size:0.65rem;color:var(--text2);margin-top:4px">${desc}</div>
+        <button class="btn btn-sm" style="margin-top:8px;font-size:0.6rem" onclick="event.stopPropagation();speakNum('${num}')">🔊</button>
+      </div>
+    `).join('');
+      }
+
+      // ── Greetings grid ──
+      const greetingsGrid = document.getElementById('greetingsGrid');
+      if (greetingsGrid) {
+        greetingsGrid.innerHTML = ASL_GREETINGS.map(p => buildPhraseCard(p)).join('');
+      }
+
+      // ── Phrases grid ──
+      const phrasesGrid = document.getElementById('phrasesGrid');
+      if (phrasesGrid) {
+        phrasesGrid.innerHTML = ASL_PHRASES.map(p => buildPhraseCard(p)).join('');
+      }
+
+      // ── Emotions grid ──
+      const emotionsGrid = document.getElementById('emotionsGrid');
+      if (emotionsGrid) {
+        emotionsGrid.innerHTML = ASL_EMOTIONS.map(p => buildPhraseCard(p)).join('');
+      }
+
+      // ── Emergency grid ──
+      const emergencyGrid = document.getElementById('emergencyGrid');
+      if (emergencyGrid) {
+        emergencyGrid.innerHTML = ASL_EMERGENCY.map(p => buildPhraseCard(p, true)).join('');
+      }
+    }
+
+    function buildPhraseCard(p, urgent = false) {
+      const borderCol = urgent ? 'rgba(255,107,107,0.3)' : 'var(--border)';
+      return `
+    <div class="card" style="cursor:pointer;transition:border-color 0.15s;border-color:${borderCol}"
+      onclick="speakPhrase('${p.phrase}')"
+      onmouseover="this.style.borderColor='var(--border2)'" onmouseout="this.style.borderColor='${borderCol}'">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem">
+        <div style="flex:1;min-width:0">
+          <div style="font-size:0.95rem;font-weight:500;margin-bottom:4px;display:flex;align-items:center;gap:6px">
+            ${urgent ? '<span style="color:var(--red);font-size:0.7rem">⚠</span>' : ''}
+            ${p.phrase}
+          </div>
+          <div style="font-size:0.76rem;color:var(--text3);line-height:1.5">${p.asl}</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-shrink:0">
+          <button class="btn btn-sm" onclick="event.stopPropagation();speakPhrase('${p.phrase}')">🔊</button>
+          <button class="btn btn-sm btn-primary" onclick="event.stopPropagation();translatePhrase('${p.phrase}')">Sign it</button>
+        </div>
+      </div>
+    </div>`;
+    }
+
+    // ── Letter Preview Modal ──
+    let modalCurrentLetter = '';
+
+    function openLetterModal(letter) {
+      modalCurrentLetter = letter;
+      const info = ASL_ALPHA[letter];
+      const svgStr = getSignSVG(letter);
+
+      document.getElementById('modalChar').textContent = letter;
+      document.getElementById('modalImg').innerHTML = svgStr || '';
+      document.getElementById('modalDesc').textContent = info ? info.desc.toUpperCase() : '';
+      document.getElementById('modalHint').textContent = info ? info.hint : '';
+
+      document.getElementById('letterModal').classList.add('open');
+
+      // Mark as learned
+      learnedSet.add(letter);
+      localStorage.setItem('hs_learned', JSON.stringify([...learnedSet]));
+
+      // Speak the letter
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(letter);
+      u.rate = 0.85;
+      speechSynthesis.speak(u);
+    }
+
+    function closeLetterModal(e) {
+      // Only close if clicking the overlay itself, not the modal box
+      if (e.target.id === 'letterModal') {
+        closeLetterModalDirect();
+      }
+    }
+
+    function closeLetterModalDirect() {
+      document.getElementById('letterModal').classList.remove('open');
+      // Rebuild to show learned ticks
+      buildLearnPanel();
+    }
+
+    function speakModalLetter() {
+      if (!modalCurrentLetter) return;
+      speechSynthesis.cancel();
+      const info = ASL_ALPHA[modalCurrentLetter];
+      const text = modalCurrentLetter + (info ? '. ' + info.desc : '');
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 0.8;
+      speechSynthesis.speak(u);
+    }
+
+    // Build the alphabet chip row in the translate panel
+    function buildAlphaPreviewRow() {
+      const row = document.getElementById('alphaPreviewRow');
+      if (!row) return;
+      row.innerHTML = Object.keys(ASL_ALPHA).map(letter =>
+        `<div class="alpha-chip" onclick="openLetterModal('${letter}')" title="Preview sign for ${letter}">${letter}</div>`
+      ).join('');
+    }
+
+    // Translate a phrase by switching to translate panel and typing it
+    function translatePhrase(phrase) {
+      document.getElementById('translateInput').value = phrase;
+      // Switch to translate panel
+      const navItem = document.querySelector('[data-panel="translate"]');
+      if (navItem) switchPanel(navItem);
+      startTranslation();
+    }
+
+    function learnLetter(letter) {
+      openLetterModal(letter);
+    }
+
+    function speakNum(n) {
+      speechSynthesis.speak(new SpeechSynthesisUtterance(n));
+    }
+
+    function speakPhrase(p) {
+      speechSynthesis.speak(new SpeechSynthesisUtterance(p));
+    }
+
+    function learnPhrase(phrase, el) {
+      speakPhrase(phrase);
+      // Flash the card
+      el.style.borderColor = 'var(--accent)';
+      setTimeout(() => { el.style.borderColor = ''; }, 600);
+    }
+
+    let tooltipTimer = null;
+    function showTooltip(e, html, duration = 2000) {
+      const tt = document.getElementById('tooltip');
+      tt.innerHTML = html;
+      tt.style.maxWidth = '320px';
+      tt.style.left = (e.clientX + 12) + 'px';
+      tt.style.top = (e.clientY - 10) + 'px';
+      tt.style.opacity = '1';
+      clearTimeout(tooltipTimer);
+      tooltipTimer = setTimeout(() => { tt.style.opacity = '0'; }, duration);
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  PRACTICE PANEL
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    let practiceInitialized = false;
+    const PRACTICE_LETTERS = Object.keys(ASL_ALPHA);
+
+    async function initPractice() {
+      if (practiceInitialized) return;
+      practiceInitialized = true;
+
+      try {
+        await initHands(
+          document.getElementById('video2'),
+          document.getElementById('canvas2'),
+          (lm) => {
+            if (!practiceActive || !lm) return;
+            const ranked = classifyASL(lm);
+            const result = processPredictions(ranked, 'practice');
+            if (!result) return;
+
+            const { letter, score, stable } = result;
+
+            document.getElementById('practiceDetChar').textContent = letter;
+            document.getElementById('practiceConfBar').style.width = score + '%';
+
+            // Score comparison — give partial credit based on ranking
+            let matchScore = 0;
+            if (letter === practiceTarget) {
+              matchScore = score;
+            } else {
+              // Check if target is in top 3
+              const targetRank = ranked.find(r => r.letter === practiceTarget);
+              matchScore = targetRank ? Math.round(targetRank.score * 0.5) : Math.round(score * 0.15);
+            }
+            updateScoreRing(matchScore);
+            document.getElementById('scoreNum').textContent = matchScore + '%';
+
+            // Feedback
+            const fMsg = document.getElementById('feedbackMsg');
+            if (letter === practiceTarget && score >= 60 && stable) {
+              fMsg.textContent = '✓ Correct! Great sign.';
+              fMsg.className = 'feedback-msg good';
+              practiceHoldCount++;
+
+              if (practiceHoldCount >= 6) {
+                // Auto advance after holding correct sign
+                practiceTotal++;
+                practiceCorrect++;
+                practiceStreak++;
+                updatePracticeStats();
+                practiceHoldCount = 0;
+                setTimeout(nextPracticeSign, 600);
+              }
+            } else if (letter === practiceTarget && score >= 40) {
+              fMsg.textContent = `Almost! Hold steady, confidence: ${score}%`;
+              fMsg.className = 'feedback-msg warn';
+              practiceHoldCount = 0;
+            } else if (matchScore > 30) {
+              fMsg.textContent = `Close! You're signing ${letter} — target is ${practiceTarget}. ${ASL_ALPHA[practiceTarget]?.hint || ''}`;
+              fMsg.className = 'feedback-msg warn';
+              practiceHoldCount = 0;
+            } else {
+              fMsg.textContent = `Keep trying — ${ASL_ALPHA[practiceTarget]?.hint || 'check handshape'}`;
+              fMsg.className = 'feedback-msg bad';
+              practiceHoldCount = 0;
+            }
+          }
+        );
+
+        document.getElementById('practiceStatusText').textContent = 'camera ready';
+        document.getElementById('practiceDot').classList.remove('loading');
+        document.getElementById('practiceDot').classList.add('ready');
+
+      } catch (e) {
+        document.getElementById('practiceStatusText').textContent = 'camera error';
+      }
+    }
+
+    function updateScoreRing(score) {
+      const circle = document.getElementById('scoreCircle');
+      const circ = 263.8;
+      const offset = circ - (score / 100) * circ;
+      circle.style.strokeDashoffset = offset;
+      circle.style.stroke = score >= 75 ? 'var(--accent)' : score >= 50 ? 'var(--amber)' : 'var(--red)';
+    }
+
+    function startPractice() {
+      practiceActive = true;
+      practiceHoldCount = 0;
+      nextPracticeSign();
+    }
+
+    function nextPracticeSign() {
+      practiceHoldCount = 0;
+      const letters = PRACTICE_LETTERS;
+      practiceTarget = letters[Math.floor(Math.random() * letters.length)];
+      const info = ASL_ALPHA[practiceTarget];
+      document.getElementById('targetChar').textContent = '';
+      document.getElementById('targetCharLabel').textContent = practiceTarget;
+      const handImgEl = document.getElementById('targetHandImg');
+      const handSvg = ASL_HAND_SVG[practiceTarget];
+      if (handSvg) {
+        handImgEl.innerHTML = handSvg;
+      } else {
+        handImgEl.innerHTML = `<div class="target-char" style="font-size:3rem">${practiceTarget}</div>`;
+      }
+      document.getElementById('targetDesc').textContent = info ? info.hint : '';
+      document.getElementById('feedbackMsg').textContent = 'Show the sign in frame…';
+      document.getElementById('feedbackMsg').className = 'feedback-msg';
+      updateScoreRing(0);
+      document.getElementById('scoreNum').textContent = '—';
+
+      // Speak target
+      speechSynthesis.speak(new SpeechSynthesisUtterance('Sign ' + practiceTarget));
+    }
+
+    function updatePracticeStats() {
+      document.getElementById('streakVal').textContent = practiceStreak;
+      document.getElementById('totalVal').textContent = practiceTotal;
+      document.getElementById('correctVal').textContent = practiceCorrect;
+      const acc = practiceTotal > 0 ? Math.round((practiceCorrect / practiceTotal) * 100) + '%' : '—';
+      document.getElementById('accuracyVal').textContent = acc;
+    }
+
+    async function getClaudeHint() {
+      if (!CLAUDE_KEY) {
+        document.getElementById('claudeHintText').textContent = 'Add your Claude API key to get AI hints.';
+        document.getElementById('claudeHintBox').style.display = 'block';
+        return;
+      }
+
+      const btn = document.getElementById('hintBtn');
+      btn.textContent = '…loading';
+      btn.disabled = true;
+
+      const target = practiceTarget;
+      const info = ASL_ALPHA[target] || {};
+
+      try {
+        const res = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': CLAUDE_KEY,
+            'anthropic-version': '2023-06-01',
+            'anthropic-dangerous-direct-browser-access': 'true'
+          },
+          body: JSON.stringify({
+            model: 'claude-sonnet-4-20250514',
+            max_tokens: 180,
+            messages: [{
+              role: 'user',
+              content: `Give a very short (2-3 sentences max), practical tip for signing the ASL letter "${target}". The handshape is: ${info.desc}. Focus on the most common mistake beginners make and how to fix it. Be direct and specific.`
+            }]
+          })
+        });
+
+        const data = await res.json();
+        const text = data.content?.[0]?.text || 'No hint available.';
+        document.getElementById('claudeHintText').textContent = text;
+        document.getElementById('claudeHintBox').style.display = 'block';
+
+        speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+      } catch (e) {
+        document.getElementById('claudeHintText').textContent = 'Failed to get hint. Check your API key.';
+        document.getElementById('claudeHintBox').style.display = 'block';
+      }
+
+      btn.textContent = '✦ AI hint';
+      btn.disabled = false;
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  VIDEO CALL
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    let callInitialized = false;
+
+    async function initCall() {
+      if (callInitialized) return;
+      callInitialized = true;
+
+      // Start local camera
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        const localVideo = document.getElementById('localVideo');
+        localVideo.srcObject = stream;
+
+        // Run detection on local stream
+        await initHands(localVideo, document.getElementById('localCanvas'), (lm) => {
+          if (!lm) return;
+          const ranked = classifyASL(lm);
+          const result = processPredictions(ranked);
+          if (result && result.stable && result.score > 65) {
+            document.getElementById('localCaption').textContent += result.letter;
+            if (document.getElementById('localCaption').textContent.length > 80) {
+              document.getElementById('localCaption').textContent =
+                document.getElementById('localCaption').textContent.slice(-60);
+            }
+          }
+        });
+      } catch (e) {
+        console.error('Call camera error:', e);
+      }
+
+      // PeerJS
+      try {
+        const script = document.createElement('script');
+        script.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+        script.onload = () => {
+          const peer = new Peer();
+          peer.on('open', (id) => {
+            document.getElementById('myPeerId').textContent = id;
+          });
+          peer.on('call', (call) => {
+            const stream = document.getElementById('localVideo').srcObject;
+            call.answer(stream);
+            call.on('stream', (remoteStream) => {
+              // For demo: just show caption from local detection
+              document.getElementById('peerCaption').textContent = 'Connected! Peer signs appear here…';
+            });
+          });
+          window._peer = peer;
+        };
+        document.head.appendChild(script);
+      } catch (e) {
+        document.getElementById('myPeerId').textContent = 'PeerJS unavailable in demo';
+      }
+    }
+
+    function startCall() {
+      const peerId = document.getElementById('peerIdInput').value.trim();
+      if (!peerId || !window._peer) return;
+
+      const stream = document.getElementById('localVideo').srcObject;
+      if (!stream) return;
+
+      const call = window._peer.call(peerId, stream);
+      call.on('stream', (remoteStream) => {
+        document.getElementById('peerCaption').textContent = 'Connected!';
+      });
+    }
+
+    function endCall() {
+      document.getElementById('peerCaption').textContent = 'Call ended.';
+    }
+
+    function sendCallText() {
+      const text = document.getElementById('callTextInput').value.trim();
+      if (!text) return;
+      // Show as animated signs
+      document.getElementById('localCaption').textContent = 'Sending: ' + text.toUpperCase();
+      speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+      document.getElementById('callTextInput').value = '';
+    }
+
+    function toggleCallVoice() {
+      startVoiceInput();
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  NAVIGATION
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    function switchPanel(el) {
+      document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+      el.classList.add('active');
+
+      const panelId = 'panel-' + el.dataset.panel;
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.getElementById(panelId).classList.add('active');
+
+      // Lazy init
+      if (el.dataset.panel === 'detect') initDetect();
+      if (el.dataset.panel === 'practice') initPractice();
+      if (el.dataset.panel === 'call') initCall();
+      if (el.dataset.panel === 'learn') buildLearnPanel();
+    }
+
+    function switchTab(el, tabId) {
+      el.closest('.tabs').querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      el.classList.add('active');
+      el.closest('.panel').querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.getElementById(tabId).classList.add('active');
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  API KEY
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    function saveKey() {
+      const val = document.getElementById('apiKeyInput').value.trim();
+      if (!val) {
+        document.getElementById('apiKeyInput').style.borderColor = 'var(--red)';
+        setTimeout(() => { document.getElementById('apiKeyInput').style.borderColor = ''; }, 1500);
+        skipKey(); // allow skip with empty key
+        return;
+      }
+      CLAUDE_KEY = val;
+      localStorage.setItem('hs_key', CLAUDE_KEY);
+      hideApiModal();
+    }
+
+    function skipKey() {
+      hideApiModal();
+    }
+
+    function showApiModal() {
+      document.getElementById('apiModal').classList.add('visible');
+      // Show saved key indicator
+      const statusEl = document.getElementById('keyStatus');
+      const inp = document.getElementById('apiKeyInput');
+      if (CLAUDE_KEY) {
+        if (statusEl) statusEl.style.display = 'block';
+        // Show masked key
+        inp.value = CLAUDE_KEY;
+        inp.placeholder = CLAUDE_KEY.slice(0, 12) + '••••••••••••';
+      } else {
+        if (statusEl) statusEl.style.display = 'none';
+        inp.value = '';
+      }
+    }
+
+    function hideApiModal() {
+      document.getElementById('apiModal').classList.remove('visible');
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  LANDING & AUTH LOGIC
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    function diveIn() {
+      document.getElementById('landingPage').classList.add('hidden');
+      document.getElementById('mainShell').classList.remove('hidden');
+    }
+
+    function openAuthModal(mode) {
+      const modal = document.getElementById('authModal');
+      const title = document.getElementById('authTitle');
+      const submitBtn = document.getElementById('authSubmitBtn');
+      const switchText = document.getElementById('authSwitchText');
+      const nameGroup = document.getElementById('authNameGroup');
+
+      // Reset values
+      document.getElementById('authEmail').value = '';
+      document.getElementById('authPassword').value = '';
+      const nameInp = document.getElementById('authName');
+      if (nameInp) nameInp.value = '';
+
+      if (mode === 'signup') {
+        title.textContent = 'Create Account';
+        submitBtn.textContent = 'Create Account';
+        nameGroup.style.display = 'flex';
+        switchText.innerHTML = 'Already have an account? <span class="auth-switch-link" onclick="openAuthModal(\'login\')">Log In</span>';
+      } else {
+        title.textContent = 'Welcome Back';
+        submitBtn.textContent = 'Sign In';
+        nameGroup.style.display = 'none';
+        switchText.innerHTML = 'New to Silent Voice? <span class="auth-switch-link" onclick="openAuthModal(\'signup\')">Create Account</span>';
+      }
+      modal.classList.add('visible');
+    }
+
+    function closeAuthModal() {
+      document.getElementById('authModal').classList.remove('visible');
+    }
+
+    function handleAuthSubmit(e) {
+      e.preventDefault();
+      closeAuthModal();
+      diveIn();
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    //  INIT
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    window.addEventListener('DOMContentLoaded', () => {
+      buildLearnPanel();
+      buildAlphaPreviewRow();
+
+      // Pre-fill API key if exists (handled in showApiModal)
+
+      // MediaPipe status
+      document.getElementById('mpStatus').textContent = '○ MediaPipe';
+      document.getElementById('mpStatusText').textContent = 'idle — open Sign→Text';
+
+      // ── HASH/SESSION NAVIGATION from landing page ──
+      const hash = location.hash.replace('#', '');
+      const sessPanel = sessionStorage.getItem('sv_panel');
+      const targetPanel = hash || sessPanel;
+      if (targetPanel) {
+        diveIn();
+        const navItem = document.querySelector(`.nav-item[data-panel="${targetPanel}"]`);
+        if (navItem) { switchPanel(navItem); }
+        if (hash) history.replaceState(null, '', window.location.pathname);
+        if (sessPanel) sessionStorage.removeItem('sv_panel');
+      }
+    });
+  </script>
+</body>
+
+</html>
